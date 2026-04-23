@@ -49,7 +49,7 @@ export async function createChannel(req: AuthenticatedRequest, res: Response, ne
 
 export async function getMeetingChannel(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const { meetingId } = req.params;
+    const meetingId = req.params.meetingId as string;
     const user_id = req.user!.id;
     const tenant_id = req.user!.tenant_id;
 

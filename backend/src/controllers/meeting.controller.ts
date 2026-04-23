@@ -233,21 +233,25 @@ export async function stopRecording(req: AuthenticatedRequest, res: Response, ne
 
 export async function createGuestLink(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const result = await meetingService.createGuestLink(req.params.id, req.user!, req.body.expires_in_hours);
+    const meetingId = req.params.id as string;
+    const result = await meetingService.createGuestLink(meetingId, req.user!, req.body.expires_in_hours);
     res.status(201).json({ success: true, data: result });
   } catch (error) { next(error); }
 }
 
 export async function revokeGuestLink(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const result = await meetingService.revokeGuestLink(req.params.id, req.params.link_id, req.user!);
+    const meetingId = req.params.id as string;
+    const linkId = req.params.link_id as string;
+    const result = await meetingService.revokeGuestLink(meetingId, linkId, req.user!);
     res.status(200).json({ success: true, data: result });
   } catch (error) { next(error); }
 }
 
 export async function validateGuestLink(req: Request, res: Response, next: NextFunction) {
   try {
-    const result = await meetingService.validateGuestLink(req.params.token);
+    const token = req.params.token as string;
+    const result = await meetingService.validateGuestLink(token);
     res.status(200).json({ success: true, data: result });
   } catch (error) { next(error); }
 }
@@ -258,7 +262,8 @@ export async function joinAsGuest(req: Request, res: Response, next: NextFunctio
     if (!name || name.trim() === '') {
       return res.status(400).json({ success: false, message: 'Display name is required' });
     }
-    const result = await meetingService.joinAsGuest(req.params.token, name);
+    const token = req.params.token as string;
+    const result = await meetingService.joinAsGuest(token, name);
     res.status(200).json({ success: true, data: result });
   } catch (error) { next(error); }
 }
