@@ -1,0 +1,289 @@
+import { Server, Socket } from 'socket.io';
+import * as meetingService from './meeting.service.js';
+import * as meetingRepo from '../repositories/meeting.repository.js';
+
+let io: Server;
+
+// In-memory state for host presence and grace periods
+const hostSessions = new Map<string, { socketId: string; timeout?: any; gracePeriodMs?: number }>();
+const socketToMeeting = new Map<string, string>();
+const planLimitTimeouts = new Map<string, any>();
+
+const GRACE_PERIOD_MS = 5 * 60 * 1000;
+
+// In-memory state for annotation control
+const annotationLocks = new Map<string, { user_id: number; name: string }>();
+const annotationSettings = new Map<string, { enabled: boolean; internalOnly: boolean }>();
+
+/**
+ * Initializes the Socket.io server and defines event listeners for real-time meeting controls and engagement.
+ */
+export function initSocket(server: any) {
+  io = new Server(server, {
+    cors: {
+      origin: '*',
+      methods: ['GET', 'POST']
+    }
+  });
+
+  io.on('connection', (socket: Socket) => {
+    /**
+     * Join Room: Participants join a room uniquely identified by the meeting_id.
+     */
+    socket.on('join-meeting', async (data: { meeting_id: string, user_id: number, name: string }) => {
+      const { meeting_id, user_id, name } = data;
+      socket.join(meeting_id);
+
+      try {
+        const details = await meetingService.getMeetingDetails(meeting_id);
+        const isHost = details.host_id === user_id;
+
+        if (isHost) {
+          const existing = hostSessions.get(meeting_id);
+          if (existing?.timeout) {
+            clearTimeout(existing.timeout);
+          }
+
+          const gracePeriodMs = (details.host_grace_period_seconds || 120) * 1000;
+          hostSessions.set(meeting_id, { socketId: socket.id, gracePeriodMs });
+          socketToMeeting.set(socket.id, meeting_id);
+
+          // Enforce Plan-based Session Time Limit
+          if (details.session_time_limit_mins && details.live_at && !planLimitTimeouts.has(meeting_id)) {
+            const liveAt = new Date(details.live_at).getTime();
+            const limitMs = details.session_time_limit_mins * 60 * 1000;
+            const elapsedMs = Date.now() - liveAt;
+            const remainingMs = limitMs - elapsedMs;
+
+            if (remainingMs <= 0) {
+               // Already expired!
+               io.to(meeting_id).emit('meeting-ended', { reason: 'Plan session limit reached.' });
+               await meetingService.endMeeting(meeting_id);
+            } else {
+               // Warn participants 5 mins before (if possible)
+               if (remainingMs > 5 * 60 * 1000) {
+                  setTimeout(() => {
+                    io.to(meeting_id).emit('plan-limit-warning', { minutesRemaining: 5 });
+                  }, remainingMs - 5 * 60 * 1000);
+               }
+
+               const timeout = setTimeout(async () => {
+                  io.to(meeting_id).emit('meeting-ended', { reason: 'Plan session limit reached.' });
+                  await meetingService.endMeeting(meeting_id);
+                  const roomSockets = await io.in(meeting_id).fetchSockets();
+                  roomSockets.forEach(s => s.disconnect(true));
+                  planLimitTimeouts.delete(meeting_id);
+               }, remainingMs);
+               
+               planLimitTimeouts.set(meeting_id, timeout);
+            }
+          }
+
+          // Notify that host has arrived and meeting is live
+          io.to(meeting_id).emit('meeting-started', { host_id: user_id, host_name: name });
+          io.to(meeting_id).emit('host-status', { online: true });
+        }
+      } catch (e) {
+        console.error('Error in join-meeting:', e);
+      }
+
+      socket.to(meeting_id).emit('user-joined', { user_id, name });
+    });
+
+    /**
+     * Formal Leave: Triggered when a user explicitly leaves via the UI.
+     */
+    socket.on('leave-meeting', async (data: { meeting_id: string, user_id: number, name: string }) => {
+      const { meeting_id, user_id, name } = data;
+
+      try {
+        await meetingService.leaveMeeting(meeting_id, user_id);
+        socket.leave(meeting_id);
+        io.to(meeting_id).emit('user-left', { user_id, name });
+      } catch (e) {
+        console.error('Error in leave-meeting:', e);
+      }
+    });
+
+    /**
+     * Moderation & Status Controls
+     */
+    socket.on('mute-all', async (data: { meeting_id: string, actor_id: number, muted?: boolean }) => {
+      const { meeting_id, actor_id, muted = true } = data;
+      io.to(meeting_id).emit('audio-status-changed', { target_id: null, muted, actor_id });
+      await meetingService.logModerationAction(meeting_id, actor_id, muted ? 'HOST_MUTE_ALL' : 'HOST_UNMUTE_ALL');
+    });
+
+    socket.on('toggle-audio', async (data: { meeting_id: string, actor_id: number, target_id: number, muted: boolean }) => {
+      const { meeting_id, actor_id, target_id, muted } = data;
+      io.to(meeting_id).emit('audio-status-changed', { target_id, muted, actor_id });
+    });
+
+    socket.on('toggle-video', async (data: { meeting_id: string, actor_id: number, target_id: number, muted: boolean }) => {
+      const { meeting_id, actor_id, target_id, muted } = data;
+      io.to(meeting_id).emit('video-status-changed', { target_id, muted, actor_id });
+    });
+
+    /**
+     * @engagement Screen Sharing
+     */
+    socket.on('start-screen-share', async (data: { meeting_id: string, user_id: number, name: string }) => {
+      const { meeting_id, user_id, name } = data;
+      try {
+        const participant = await meetingRepo.findParticipant(meeting_id, user_id);
+        if (participant?.is_guest) {
+          console.warn(`Guest user ${user_id} attempted to screen share. Blocked.`);
+          return;
+        }
+        socket.to(meeting_id).emit('screen-share-started', { user_id, name });
+      } catch (e) {
+        console.error('Failed to verify screen share permission:', e);
+      }
+    });
+
+    socket.on('stop-screen-share', (data: { meeting_id: string, user_id: number }) => {
+      const { meeting_id, user_id } = data;
+      socket.to(meeting_id).emit('screen-share-stopped', { user_id });
+    });
+
+    /**
+     * @engagement Real-time Annotations / Whiteboard
+     */
+    socket.on('get-annotation-state', (data: { meeting_id: string }) => {
+      const { meeting_id } = data;
+      const lock = annotationLocks.get(meeting_id) || { user_id: null, name: null };
+      const settings = annotationSettings.get(meeting_id) || { enabled: true, internalOnly: false };
+      
+      socket.emit('annotation-control-updated', lock);
+      socket.emit('annotation-settings-updated', settings);
+    });
+
+    socket.on('request-annotation-control', async (data: { meeting_id: string, user_id: number, name: string, is_guest?: boolean }) => {
+      const { meeting_id, user_id, name, is_guest } = data;
+      
+      const settings = annotationSettings.get(meeting_id) || { enabled: true, internalOnly: false };
+      
+      if (!settings.enabled) {
+        socket.emit('annotation-error', { message: 'Annotation is currently disabled by the host.' });
+        return;
+      }
+      
+      if (settings.internalOnly && is_guest) {
+        socket.emit('annotation-error', { message: 'Annotation is restricted to internal users only.' });
+        return;
+      }
+
+      // Grant control
+      annotationLocks.set(meeting_id, { user_id, name });
+      
+      // Notify EVERYONE in the room about the new controller
+      io.to(meeting_id).emit('annotation-control-updated', { user_id, name });
+    });
+
+    socket.on('update-annotation-settings', async (data: { meeting_id: string, user_id: number, enabled: boolean, internalOnly: boolean }) => {
+      const { meeting_id, user_id, enabled, internalOnly } = data;
+
+      try {
+        const details = await meetingService.getMeetingDetails(meeting_id);
+        if (details.host_id !== user_id) {
+          socket.emit('annotation-error', { message: 'Only the host can change annotation settings.' });
+          return;
+        }
+
+        annotationSettings.set(meeting_id, { enabled, internalOnly });
+        
+        // If disabled, clear any existing lock
+        if (!enabled) {
+          annotationLocks.delete(meeting_id);
+          io.to(meeting_id).emit('annotation-control-updated', { user_id: null, name: null });
+        }
+
+        io.to(meeting_id).emit('annotation-settings-updated', { enabled, internalOnly });
+      } catch (e) {
+        console.error('Failed to update annotation settings:', e);
+      }
+    });
+
+    socket.on('send-annotation', async (data: { meeting_id: string, user_id: number, payload: any }) => {
+      const { meeting_id, user_id, payload } = data;
+
+      // Enforce lock
+      const lock = annotationLocks.get(meeting_id);
+      if (!lock || lock.user_id !== user_id) {
+        // Silently ignore or send error
+        return;
+      }
+
+      // Save to database for persistence
+      try {
+        await meetingService.saveAnnotation(meeting_id, user_id, payload);
+      } catch (e) {
+        console.error('Failed to save annotation:', e);
+      }
+
+      // Broadcast annotation data to all OTHER participants
+      socket.to(meeting_id).emit('annotation-received', { user_id, payload });
+    });
+
+    /**
+     * @engagement Real-time Chat
+     */
+    socket.on('send-chat-message', (data: { meeting_id: string, user_id: number, name: string, text: string }) => {
+      const { meeting_id, user_id, name, text } = data;
+
+      const message = {
+        id: Math.random().toString(36).substr(2, 9),
+        user_id,
+        name,
+        text,
+        timestamp: new Date().toISOString()
+      };
+
+      // Broadcast to EVERYONE in the meeting room (including the sender for consistency)
+      io.to(meeting_id).emit('receive-chat-message', message);
+    });
+
+    /**
+     * @engagement Feature Toggles
+     */
+    socket.on('feature-updated', (data: { meeting_id: string, featureKey: string, isEnabled: boolean }) => {
+      const { meeting_id, featureKey, isEnabled } = data;
+      // Broadcast to all OTHER participants in the room
+      socket.to(meeting_id).emit('feature-updated', { featureKey, isEnabled });
+    });
+
+    /**
+     * Cleanup and Disconnection
+     */
+    socket.on('disconnect', async () => {
+      const meeting_id = socketToMeeting.get(socket.id);
+      if (meeting_id) {
+        const session = hostSessions.get(meeting_id);
+        if (session && session.socketId === socket.id) {
+          const graceMs = session.gracePeriodMs || GRACE_PERIOD_MS;
+          io.to(meeting_id).emit('host-status', { online: false, grace_period_ends_at: Date.now() + graceMs });
+
+          const timeout = setTimeout(async () => {
+            try {
+              await meetingService.endMeeting(meeting_id);
+              io.to(meeting_id).emit('meeting-ended', { reason: 'Grace period expired.' });
+              const roomSockets = await io.in(meeting_id).fetchSockets();
+              roomSockets.forEach(s => s.disconnect(true));
+              hostSessions.delete(meeting_id);
+            } catch (err) { }
+          }, graceMs);
+
+          hostSessions.set(meeting_id, { ...session, timeout });
+        }
+        socketToMeeting.delete(socket.id);
+      }
+    });
+  });
+
+  return io;
+}
+
+export function getIO() {
+  if (!io) throw new Error('Socket.io not initialized.');
+  return io;
+}

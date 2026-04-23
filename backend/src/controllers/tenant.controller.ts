@@ -1,0 +1,119 @@
+import type { Response, NextFunction } from 'express';
+import * as tenantRepo from '../repositories/tenant.repository.js';
+import type { AuthenticatedRequest } from '../shared/types/auth.types.js';
+import { NotFoundError, ForbiddenError, BadRequestError } from '../shared/errors/app-error.js';
+
+/**
+ * Retrieves the current user's organization (Tenant) info.
+ */
+export async function getMe(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const tenantId = req.user?.tenant_id;
+    if (!tenantId) throw new ForbiddenError('No organization associated with this user');
+
+    const tenant = await tenantRepo.getTenantWithPlan(tenantId);
+    if (!tenant) throw new NotFoundError('Organization not found');
+
+    res.status(200).json({
+      success: true,
+      data: tenant
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Lists all tenants (Superadmin only).
+ */
+export async function listTenants(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const tenants = await tenantRepo.listAllTenants();
+
+    res.status(200).json({
+      success: true,
+      data: tenants
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Retrieves a single tenant by ID.
+ */
+export async function getTenant(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const id = parseInt(req.params.id);
+    const tenant = await tenantRepo.getTenantById(id);
+    
+    if (!tenant) throw new NotFoundError('Tenant not found');
+
+    res.status(200).json({
+      success: true,
+      data: tenant
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Creates a new tenant.
+ */
+export async function createTenant(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const { name, slug, plan_id, region } = req.body;
+    if (!name || !slug) throw new BadRequestError('Name and slug are required');
+
+    const existing = await tenantRepo.getTenantBySlug(slug);
+    if (existing) throw new BadRequestError('Slug is already in use');
+
+    const tenant = await tenantRepo.createTenant({ name, slug, plan_id, region });
+
+    res.status(201).json({
+      success: true,
+      message: 'Tenant created successfully',
+      data: tenant
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Updates an existing tenant.
+ */
+export async function updateTenant(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const id = parseInt(req.params.id);
+    const tenant = await tenantRepo.updateTenant(id, req.body);
+
+    if (!tenant) throw new NotFoundError('Tenant not found');
+
+    res.status(200).json({
+      success: true,
+      message: 'Tenant updated successfully',
+      data: tenant
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Deletes a tenant.
+ */
+export async function deleteTenant(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const id = parseInt(req.params.id);
+    await tenantRepo.deleteTenant(id);
+
+    res.status(200).json({
+      success: true,
+      message: 'Tenant deleted successfully'
+    });
+  } catch (error) {
+    next(error);
+  }
+}
