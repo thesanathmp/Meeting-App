@@ -25,20 +25,20 @@ app.use(helmet());
 app.use(cors({ origin: env.CORS_ORIGIN }));
 app.use(
   morgan(env.NODE_ENV === 'development' ? 'dev' : 'combined', {
-    stream: { write: (msg) => logger.http(msg.trim()) },
+    stream: { write: (msg: string) => logger.http(msg.trim()) },
   })
 );
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Health check
-app.get('/health', (_req, res) => {
+app.get('/health', (_req: any, res: any) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
 // Documentation
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
-app.get('/swagger', (_req, res) => res.redirect('/api-docs'));
+app.get('/swagger', (_req: any, res: any) => res.redirect('/api-docs'));
 
 // API Routes (v1)
 app.use('/api/v1/auth', authRoutes);
@@ -53,7 +53,7 @@ app.use('/api/v1/messaging', messagingRoutes);
 app.use('/api/v1/tenants', tenantRoutes);
 
 // 404 handler
-app.use((_req, res) => {
+app.use((_req: any, res: any) => {
   res.status(404).json({ success: false, message: 'Route not found', statusCode: 404 });
 });
 
