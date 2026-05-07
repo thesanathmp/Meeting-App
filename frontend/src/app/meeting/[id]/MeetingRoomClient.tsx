@@ -184,10 +184,10 @@ function MeetingContent({ meetingId, user, token, router }: any) {
     },
     onRoleUpdated: (data) => {
       const newRoleName = data.role === 'co_host' ? 'Co-Host' : data.role;
-      if (data.userId === user?.id) {
+      if (Number(data.user_id) === Number(user?.id)) {
         toast.success(`🎉 You have been promoted to ${newRoleName}!`);
       } else {
-        toast.info(`🛡️ ${getParticipantName(data.userId)} promoted to ${newRoleName}`);
+        toast.info(`🛡️ ${getParticipantName(data.user_id)} promoted to ${newRoleName}`);
       }
     },
     onFeatureUpdated: (data) => {
