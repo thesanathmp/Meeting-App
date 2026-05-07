@@ -248,6 +248,15 @@ function MeetingContent({ meetingId, user, token, router }: any) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  // Broadcast screen share status to other participants
+  useEffect(() => {
+    if (isScreenTrackReady) {
+      emitEvent('start-screen-share', { user_id: user?.id, name: user?.name });
+    } else {
+      emitEvent('stop-screen-share', { user_id: user?.id });
+    }
+  }, [isScreenTrackReady]);
+
   // 0. Fetch secure token from backend before joining
   useEffect(() => {
     const fetchToken = async () => {

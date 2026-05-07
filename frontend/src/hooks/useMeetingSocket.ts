@@ -109,7 +109,7 @@ export function useMeetingSocket({
     });
 
     socket.on('role-updated', (data: any) => {
-      setParticipantsInfo(prev => prev.map(p => p.user_id === data.userId ? { ...p, role: data.role } : p));
+      setParticipantsInfo(prev => prev.map(p => Number(p.user_id) === Number(data.user_id) ? { ...p, role: data.role } : p));
       callbacksRef.current.onRoleUpdated?.(data);
     });
 

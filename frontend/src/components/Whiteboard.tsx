@@ -218,6 +218,11 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
       ctx.globalCompositeOperation = 'source-over';
     }
 
+    if (payload.type === 'clear') {
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      return;
+    }
+
     if (payload.type === 'stroke' && payload.points) {
       // Handle batched stroke persistence
       if (payload.points.length > 0) {
@@ -263,11 +268,33 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
     };
   };
 
-  const clearCanvas = () => {
+  const clearCanvas = async () => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
     if (context && canvas) {
+      // Clear locally
       context.clearRect(0, 0, canvas.width, canvas.height);
+      
+      // Broadcast clear event to others
+      const payload = { type: 'clear' };
+      socket.emit('send-annotation', {
+        meeting_id: meetingId,
+        user_id: userId,
+        payload
+      });
+
+      // Persist the clear event so late-joiners also get a cleared canvas
+      try {
+        await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/annotations`, {
+          method: 'POST',
+          body: JSON.stringify({
+            meeting_id: meetingId,
+            payload
+          })
+        });
+      } catch (err) {
+        console.error('Failed to persist clear event:', err);
+      }
     }
   };
 
