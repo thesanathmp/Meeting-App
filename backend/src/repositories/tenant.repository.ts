@@ -79,8 +79,25 @@ export async function updateTenant(id: number, data: Partial<CreateTenantData>) 
 }
 
 /**
- * Permanently removes a tenant from the system.
+ * Permanently removes a tenant and all its associated users from the system.
  */
 export async function deleteTenant(id: number) {
-  return db('tenants').where({ id }).del();
+  return db.transaction(async (trx) => {
+    // 1. Delete all users associated with this tenant
+    await trx('users').where({ tenant_id: id }).del();
+
+    // 2. Delete all meetings (cascades to participants, recordings, etc.)
+    await trx('meetings').where({ tenant_id: id }).del();
+
+    // 3. Delete messaging data
+    await trx('channels').where({ tenant_id: id }).del();
+    await trx('direct_messages').where({ tenant_id: id }).del();
+
+    // 4. Delete notifications and policies
+    await trx('notifications').where({ tenant_id: id }).del();
+    await trx('data_retention_policies').where({ tenant_id: id }).del();
+    
+    // 5. Finally, delete the tenant itself
+    return trx('tenants').where({ id }).del();
+  });
 }

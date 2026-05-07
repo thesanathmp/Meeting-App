@@ -168,6 +168,18 @@ export async function login(data: any) {
     throw new Error('Invalid email or password');
   }
 
+  // Verify that the tenant still exists and is active
+  // Superadmins are exempt from this check to prevent lockouts if the system tenant is modified
+  if (user.role !== 'superadmin') {
+    const tenant = await tenantRepository.getTenantById(user.tenant_id);
+    if (!tenant) {
+      throw new Error('This organization no longer exists');
+    }
+    if (!tenant.is_active) {
+      throw new Error('This organization has been deactivated');
+    }
+  }
+
   const token = jwt.sign(
     {
       id: user.id,

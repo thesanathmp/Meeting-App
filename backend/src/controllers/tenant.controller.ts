@@ -13,11 +13,15 @@ export async function getMe(req: AuthenticatedRequest, res: Response, next: Next
     if (!tenantId) throw new ForbiddenError('No organization associated with this user');
 
     const tenant = await tenantRepo.getTenantWithPlan(tenantId);
-    if (!tenant) throw new NotFoundError('Organization not found');
+    
+    // If tenant is missing, only allow Superadmin to proceed with partial data
+    if (!tenant && req.user?.role !== 'superadmin') {
+      throw new NotFoundError('Organization not found');
+    }
 
     res.status(200).json({
       success: true,
-      data: tenant
+      data: tenant || { name: 'System (Orphaned)', slug: 'system', role: 'superadmin' }
     });
   } catch (error) {
     next(error);
@@ -77,6 +81,12 @@ export async function createTenant(req: AuthenticatedRequest, res: Response, nex
       action: auditRepo.AuditActions.TENANT_CREATED,
       metadata: { tenant_id: tenant.id, name: tenant.name, slug: tenant.slug }
     });
+
+    res.status(201).json({
+      success: true,
+      message: 'Tenant created successfully',
+      data: tenant
+    });
   } catch (error) {
     next(error);
   }
@@ -108,13 +118,33 @@ export async function updateTenant(req: AuthenticatedRequest, res: Response, nex
 export async function deleteTenant(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
     const id = parseInt(req.params.id as string);
+    console.log(`[TenantController] Attempting to delete tenant with ID: ${id}`);
+    if (isNaN(id)) throw new BadRequestError('Invalid tenant ID');
+
+    // Prevent superadmin from accidentally deleting their own organization if they are part of it
+    if (req.user?.tenant_id === id) {
+      throw new ForbiddenError('You cannot delete the organization you are currently logged into.');
+    }
+
     const tenant = await tenantRepo.getTenantById(id);
+    if (!tenant) throw new NotFoundError('Tenant not found');
+
+    // Protect the system tenant from deletion
+    if (tenant.slug === 'system') {
+      throw new ForbiddenError('The core system organization cannot be deleted.');
+    }
+
     await tenantRepo.deleteTenant(id);
 
     await auditRepo.logAction({
       actor_id: req.user?.id,
       action: auditRepo.AuditActions.TENANT_DELETED,
       metadata: { tenant_id: id, name: tenant?.name }
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Tenant deleted successfully'
     });
   } catch (error) {
     next(error);
