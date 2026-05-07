@@ -76,7 +76,10 @@ export async function findMeetingById(id: string, trx?: Knex.Transaction) {
       'meetings.*',
       'plans.session_time_limit_mins',
       'plans.max_breakout_rooms',
-      'plans.name as plan_name'
+      'plans.name as plan_name',
+      'plans.monthly_price',
+      'plans.currency',
+      'plans.icon_key'
     )
     .first();
 }

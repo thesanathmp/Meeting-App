@@ -54,6 +54,9 @@ export async function getTenantWithPlan(id: number) {
       'plans.max_participants',
       'plans.max_concurrent_meetings',
       'plans.session_time_limit_mins',
+      'plans.monthly_price',
+      'plans.currency',
+      'plans.icon_key',
       'plans.features'
     )
     .first();

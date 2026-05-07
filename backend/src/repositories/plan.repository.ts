@@ -16,6 +16,9 @@ export interface CreatePlanData {
   session_time_limit_mins?: number;
   grace_period_secs?: number;
   restrict_external_participants?: boolean;
+  monthly_price?: number;
+  currency?: string;
+  icon_key?: string;
   features?: any;
 }
 

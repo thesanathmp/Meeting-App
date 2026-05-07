@@ -11,11 +11,14 @@ import { initWorkers } from '../services/worker.service.js';
  */
 const startServer = async () => {
   try {
-    // 1. Verify database connection
     await db.raw('SELECT 1');
     console.log('✅ Database connected');
 
-    // 2. Create HTTP Server from Express app
+    // 2. Run migrations to ensure schema is up to date
+    await db.migrate.latest();
+    console.log('✅ Migrations applied');
+
+    // 3. Create HTTP Server from Express app
     const httpServer = createServer(app);
 
     // 3. Initialize Socket.io
