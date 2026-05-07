@@ -103,8 +103,9 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
     if (contextRef.current) {
       contextRef.current.strokeStyle = color;
       contextRef.current.lineWidth = lineWidth;
+      contextRef.current.globalCompositeOperation = isEraser ? 'destination-out' : 'source-over';
     }
-  }, [color, lineWidth]);
+  }, [color, lineWidth, isEraser]);
 
   const requestControl = () => {
     socket.emit('request-annotation-control', {
@@ -129,9 +130,10 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
         type: 'draw',
         x: offsetX,
         y: offsetY,
-        color,
+        color: isEraser ? 'rgba(0,0,0,1)' : color,
         width: lineWidth,
-        isStarting: true
+        isStarting: true,
+        isEraser: isEraser
     };
 
     socket.emit('send-annotation', {
@@ -150,9 +152,10 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
     if (currentStroke.length > 0) {
       const strokePayload = {
         type: 'stroke',
-        color: isEraser ? '#020617' : color, // Use background color if erasing
+        color: isEraser ? 'rgba(0,0,0,1)' : color,
         width: lineWidth,
-        points: currentStroke
+        points: currentStroke,
+        isEraser: isEraser
       };
 
       try {
@@ -182,9 +185,10 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
         type: 'draw',
         x: offsetX,
         y: offsetY,
-        color,
+        color: isEraser ? 'rgba(0,0,0,1)' : color,
         width: lineWidth,
-        isStarting: false
+        isStarting: false,
+        isEraser: isEraser
     };
 
     socket.emit('send-annotation', {
@@ -202,9 +206,17 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
     
     const prevStrokeStyle = ctx.strokeStyle;
     const prevLineWidth = ctx.lineWidth;
+    const prevGCO = ctx.globalCompositeOperation;
 
     ctx.strokeStyle = payload.color;
     ctx.lineWidth = payload.width;
+    
+    if (payload.isEraser) {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.strokeStyle = 'rgba(0,0,0,1)'; // Must be fully opaque for destination-out
+    } else {
+      ctx.globalCompositeOperation = 'source-over';
+    }
 
     if (payload.type === 'stroke' && payload.points) {
       // Handle batched stroke persistence
@@ -229,6 +241,7 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
 
     ctx.strokeStyle = prevStrokeStyle;
     ctx.lineWidth = prevLineWidth;
+    ctx.globalCompositeOperation = prevGCO;
   };
 
   const getCoordinates = (e: any) => {

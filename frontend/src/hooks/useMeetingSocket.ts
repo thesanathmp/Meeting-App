@@ -225,6 +225,7 @@ export function useMeetingSocket({
 
     // 2. Emit via socket
     const msgData = {
+      meeting_id: meetingId, // Added meeting_id so backend knows which room to broadcast to
       channel_id: meetingChannelId,
       user_id: user.id,
       name: user.name,
@@ -233,7 +234,8 @@ export function useMeetingSocket({
     };
 
     socketRef.current.emit('send-chat-message', msgData);
-    setMessages(prev => [...prev, msgData]);
+    // Removed optimistic update (setMessages) here because the backend broadcasts the message
+    // back to EVERYONE in the room, including the sender. This prevents duplicate messages.
   };
 
   const emitEvent = (event: string, data: any) => {
