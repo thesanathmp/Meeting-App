@@ -4,6 +4,8 @@ import db from '../core/database.js';
 import { createUser, emailExists, findUserByEmail } from '../repositories/user.repository.js';
 import * as tenantRepository from '../repositories/tenant.repository.js';
 import * as planRepository from '../repositories/plan.repository.js';
+import * as userRepository from '../repositories/user.repository.js';
+import * as notificationService from './notification.service.js';
 import { env } from '../core/env.js';
 
 const SALT_ROUNDS = 10;
@@ -53,6 +55,7 @@ export async function register(data: any) {
       name: user.name,
       role: user.role,
       tenant_id: user.tenant_id,
+      avatar_url: user.avatar_url,
     },
   };
 }
@@ -62,7 +65,8 @@ export async function register(data: any) {
  * Generates an admin email based on the domain (e.g., admin@domain.com).
  */
 export async function registerTenant(data: any) {
-  const { company_name, domain_name, admin_name, password, plan_name = 'free' } = data;
+  const { company_name, domain_name, admin_name, password } = data;
+  const plan_name = data.plan_name || 'free';
 
   if (!company_name || !domain_name || !admin_name || !password) {
     throw new Error('All fields are required (company_name, domain_name, admin_name, password)');
@@ -87,7 +91,7 @@ export async function registerTenant(data: any) {
     throw new Error(`Plan "${plan_name}" not found`);
   }
 
-  return await db.transaction(async (trx) => {
+  const result = await db.transaction(async (trx) => {
     // 1. Create the tenant
     const tenant = await tenantRepository.createTenant({
       name: company_name,
@@ -101,7 +105,7 @@ export async function registerTenant(data: any) {
     // 3. Create the tenant_admin user
     const user = await createUser({
       email: adminEmail,
-      password_hash: passwordHash, // passwordHash is the variable from line 99
+      password_hash: passwordHash,
       name: admin_name,
       tenant_id: tenant.id,
       role: 'tenant_admin',
@@ -122,19 +126,26 @@ export async function registerTenant(data: any) {
 
     return {
       token,
-      tenant: {
-        id: tenant.id,
-        name: tenant.name,
-        slug: tenant.slug,
-      },
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-      },
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
+      user: { id: user.id, email: user.email, name: user.name, role: user.role, avatar_url: user.avatar_url },
     };
   });
+
+  // After transaction completes, notify superadmins about the new tenant
+  try {
+    const allUsers = await db('users').where({ role: 'superadmin' }).select('id', 'tenant_id');
+    for (const admin of allUsers) {
+      notificationService.notify(admin.id, admin.tenant_id || 0, {
+        title: `New tenant onboarded: ${company_name}`,
+        body: `Domain: ${slug} | Plan: ${plan_name} | Admin: ${admin_name}`,
+        data: { event_type: 'tenant_onboarded', tenant_name: company_name, tenant_slug: slug },
+      }).catch(() => {});
+    }
+  } catch (err) {
+    console.warn('Failed to notify superadmins about new tenant:', err);
+  }
+
+  return result;
 }
 
 /**
@@ -177,6 +188,7 @@ export async function login(data: any) {
       name: user.name,
       role: user.role,
       tenant_id: user.tenant_id,
+      avatar_url: user.avatar_url,
     },
   };
 }

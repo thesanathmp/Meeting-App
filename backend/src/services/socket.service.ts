@@ -1,12 +1,24 @@
 import { Server, Socket } from 'socket.io';
 import * as meetingService from './meeting.service.js';
 import * as meetingRepo from '../repositories/meeting.repository.js';
+import * as featureRepo from '../repositories/feature.repository.js';
+import * as userRepo from '../repositories/user.repository.js';
+
+// Lazy import for notification service to prevent circular dependency
+let _notifService: typeof import('./notification.service.js') | null = null;
+async function getNotifService() {
+  if (!_notifService) {
+    _notifService = await import('./notification.service.js');
+  }
+  return _notifService;
+}
 
 let io: Server;
 
 // In-memory state for host presence and grace periods
 const hostSessions = new Map<string, { socketId: string; timeout?: any; gracePeriodMs?: number }>();
 const socketToMeeting = new Map<string, string>();
+const socketToUser = new Map<string, { user_id: number; tenant_id: number }>();
 const planLimitTimeouts = new Map<string, any>();
 
 const GRACE_PERIOD_MS = 5 * 60 * 1000;
@@ -27,6 +39,24 @@ export function initSocket(server: any) {
   });
 
   io.on('connection', (socket: Socket) => {
+    /**
+     * Join Notifications: User joins a personal room for real-time notification delivery.
+     */
+    socket.on('join-notifications', async (data: { user_id: number, tenant_id: number }) => {
+      const { user_id, tenant_id } = data;
+      socket.join(`user-${user_id}`);
+      socket.join(`tenant-${tenant_id}`);
+      
+      socketToUser.set(socket.id, { user_id, tenant_id });
+
+      try {
+        await userRepo.updateUserStatus(user_id, 'online');
+        io.to(`tenant-${tenant_id}`).emit('user-status-changed', { user_id, status: 'online' });
+      } catch (err) {
+        console.error('Failed to update user status to online:', err);
+      }
+    });
+
     /**
      * Join Room: Participants join a room uniquely identified by the meeting_id.
      */
@@ -61,11 +91,11 @@ export function initSocket(server: any) {
                await meetingService.endMeeting(meeting_id);
             } else {
                // Warn participants 5 mins before (if possible)
-               if (remainingMs > 5 * 60 * 1000) {
-                  setTimeout(() => {
-                    io.to(meeting_id).emit('plan-limit-warning', { minutesRemaining: 5 });
-                  }, remainingMs - 5 * 60 * 1000);
-               }
+                if (remainingMs > 5 * 60 * 1000) {
+                   setTimeout(async () => {
+                     io.to(meeting_id).emit('plan-limit-warning', { minutesRemaining: 5 });
+                   }, remainingMs - 5 * 60 * 1000);
+                }
 
                const timeout = setTimeout(async () => {
                   io.to(meeting_id).emit('meeting-ended', { reason: 'Plan session limit reached.' });
@@ -88,6 +118,15 @@ export function initSocket(server: any) {
       }
 
       socket.to(meeting_id).emit('user-joined', { user_id, name });
+
+      // Update global presence status
+      try {
+        const user = socketToUser.get(socket.id);
+        if (user) {
+          await userRepo.updateUserStatus(user_id, 'in_meeting');
+          io.to(`tenant-${user.tenant_id}`).emit('user-status-changed', { user_id, status: 'in_meeting' });
+        }
+      } catch (err) {}
     });
 
     /**
@@ -100,6 +139,13 @@ export function initSocket(server: any) {
         await meetingService.leaveMeeting(meeting_id, user_id);
         socket.leave(meeting_id);
         io.to(meeting_id).emit('user-left', { user_id, name });
+
+        // Restore global presence to online
+        const user = socketToUser.get(socket.id);
+        if (user) {
+          await userRepo.updateUserStatus(user_id, 'online');
+          io.to(`tenant-${user.tenant_id}`).emit('user-status-changed', { user_id, status: 'online' });
+        }
       } catch (e) {
         console.error('Error in leave-meeting:', e);
       }
@@ -135,6 +181,13 @@ export function initSocket(server: any) {
           console.warn(`Guest user ${user_id} attempted to screen share. Blocked.`);
           return;
         }
+
+        // Enforce Plan-based Feature Gate
+        const feature = await featureRepo.getFeature(meeting_id, 'screen_share');
+        if (!feature || !feature.is_enabled) {
+          socket.emit('error', { message: 'Screen sharing is not included in your current plan tier.' });
+          return;
+        }
         socket.to(meeting_id).emit('screen-share-started', { user_id, name });
       } catch (e) {
         console.error('Failed to verify screen share permission:', e);
@@ -163,6 +216,17 @@ export function initSocket(server: any) {
       
       const settings = annotationSettings.get(meeting_id) || { enabled: true, internalOnly: false };
       
+      // Enforce Plan-based Feature Gate
+      try {
+        const feature = await featureRepo.getFeature(meeting_id, 'annotation');
+        if (!feature || !feature.is_enabled) {
+          socket.emit('annotation-error', { message: 'Whiteboard/Annotation is not included in your current plan tier.' });
+          return;
+        }
+      } catch (e) {
+        console.error('Failed to verify annotation feature state:', e);
+      }
+
       if (!settings.enabled) {
         socket.emit('annotation-error', { message: 'Annotation is currently disabled by the host.' });
         return;
@@ -228,8 +292,18 @@ export function initSocket(server: any) {
     /**
      * @engagement Real-time Chat
      */
-    socket.on('send-chat-message', (data: { meeting_id: string, user_id: number, name: string, text: string }) => {
+    socket.on('send-chat-message', async (data: { meeting_id: string, user_id: number, name: string, text: string }) => {
       const { meeting_id, user_id, name, text } = data;
+
+      try {
+        const feature = await featureRepo.getFeature(meeting_id, 'messaging');
+        if (feature && !feature.is_enabled) {
+          socket.emit('error', { message: 'Messaging is disabled for this meeting.' });
+          return;
+        }
+      } catch (e) {
+        console.error('Failed to verify messaging feature state:', e);
+      }
 
       const message = {
         id: Math.random().toString(36).substr(2, 9),
@@ -276,6 +350,15 @@ export function initSocket(server: any) {
           hostSessions.set(meeting_id, { ...session, timeout });
         }
         socketToMeeting.delete(socket.id);
+      }
+
+      const user = socketToUser.get(socket.id);
+      if (user) {
+        try {
+          await userRepo.updateUserStatus(user.user_id, 'offline');
+          io.to(`tenant-${user.tenant_id}`).emit('user-status-changed', { user_id: user.user_id, status: 'offline' });
+        } catch (err) {}
+        socketToUser.delete(socket.id);
       }
     });
   });

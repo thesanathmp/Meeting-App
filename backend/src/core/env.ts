@@ -15,6 +15,9 @@ const envSchema = z.object({
   WEBRTC_PROVIDER: z.enum(['agora', 'twilio', 'generic']).default('generic'),
   APPID: z.string(),
   APP_Certificate: z.string(),
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
 });
 
 // Use .parse() to guarantee that 'env' matches the schema exactly or throws an error.

@@ -43,14 +43,31 @@ export async function listByMeeting(meetingId: string) {
 }
 
 /**
- * Lists recordings for a tenant.
+ * Lists recordings for a tenant with pagination.
  */
-export async function listByTenant(tenantId: number) {
-  return db('recordings')
+export async function listByTenant(tenantId: number, page: number = 1, limit: number = 10) {
+  const offset = (page - 1) * limit;
+
+  const recordingsQuery = db('recordings')
     .join('meetings', 'recordings.meeting_id', 'meetings.id')
     .where('meetings.tenant_id', tenantId)
     .select('recordings.*')
-    .orderBy('recordings.created_at', 'desc');
+    .orderBy('recordings.created_at', 'desc')
+    .limit(limit)
+    .offset(offset);
+
+  const countQuery = db('recordings')
+    .join('meetings', 'recordings.meeting_id', 'meetings.id')
+    .where('meetings.tenant_id', tenantId)
+    .count('recordings.id as total')
+    .first();
+
+  const [recordings, countData] = await Promise.all([recordingsQuery, countQuery]);
+
+  return {
+    recordings,
+    total: parseInt(countData?.total as string) || 0
+  };
 }
 
 /**

@@ -3,8 +3,9 @@
 import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
-import { Lock, Mail, Loader2, AlertCircle, Eye, EyeOff, User } from 'lucide-react';
+import { Lock, Mail, Loader2, Eye, EyeOff, User, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { motion, AnimatePresence } from 'framer-motion';
 
 function SignInContent() {
   const router = useRouter();
@@ -19,6 +20,8 @@ function SignInContent() {
   const [guestName, setGuestName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
+  const [successUser, setSuccessUser] = useState<{ name: string } | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,16 +44,17 @@ function SignInContent() {
         }
 
         setAuth(data.data.token, data.data.user);
+        setSuccessUser(data.data.user);
+        setIsSuccess(true);
 
-        console.log('Login response user:', data.data.user);
-        console.log('User role:', data.data.user.role);
-
-        // Route users based on their organizational role
-        if (data.data.user.role === 'tenant_admin') {
-          router.replace('/workspace/dashboard');
-        } else {
-          router.replace('/');
-        }
+        setTimeout(() => {
+          const workspaceRoles = ['tenant_admin', 'host', 'member'];
+          if (workspaceRoles.includes(data.data.user.role)) {
+            router.replace('/workspace/dashboard');
+          } else {
+            router.replace('/');
+          }
+        }, 1500);
       } else {
         toast.error(data.message || 'Login failed');
       }
@@ -75,8 +79,6 @@ function SignInContent() {
       const data = await response.json();
 
       if (data.success) {
-        // We only get a token and a participant object. We can set it in authStore but mark as guest, or just navigate.
-        // The authStore requires a user object.
         const guestUser = {
           id: String(data.data.participant.user_id),
           name: data.data.participant.name,
@@ -85,9 +87,12 @@ function SignInContent() {
           tenantId: String(data.data.participant.tenant_id)
         };
         setAuth(data.data.token, guestUser);
-        
-        // Go directly to the meeting room
-        router.replace(`/meeting/${data.data.meeting.id}`);
+        setSuccessUser(guestUser);
+        setIsSuccess(true);
+
+        setTimeout(() => {
+          router.replace(`/meeting/${data.data.meeting.id}`);
+        }, 1500);
       } else {
         toast.error(data.message || 'Failed to join as guest');
       }
@@ -107,102 +112,239 @@ function SignInContent() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4 bg-slate-950">
-      {/* Background Decorative Elements */}
+    <div className="flex min-h-screen items-center justify-center p-4 bg-[#f8fafc] relative overflow-hidden">
+      {/* Subtle Light Mesh Background */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] rounded-full bg-blue-600/10 blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] rounded-full bg-indigo-600/10 blur-[120px]" />
+        <motion.div
+          animate={{
+            x: [0, 30, 0],
+            y: [0, -20, 0],
+            scale: [1, 1.1, 1],
+          }}
+          transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
+          className="absolute top-[-10%] left-[-10%] w-[70%] h-[70%] rounded-full bg-blue-100/50 blur-[120px]"
+        />
+        <motion.div
+          animate={{
+            x: [0, -30, 0],
+            y: [0, 20, 0],
+            scale: [1, 1.2, 1],
+          }}
+          transition={{ duration: 20, repeat: Infinity, ease: "easeInOut", delay: 2 }}
+          className="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] rounded-full bg-indigo-100/40 blur-[120px]"
+        />
+        <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: 'radial-gradient(#000 0.5px, transparent 0.5px)', backgroundSize: '24px 24px' }} />
       </div>
 
-      <div className="relative z-10 w-full max-w-md">
-        <div className="mb-8 text-center">
-          <div className="inline-flex items-center justify-center w-16 h-16 mb-4 rounded-2xl bg-blue-600/10 border border-blue-500/20 shadow-inner">
-            {isGuestMode ? <User className="w-8 h-8 text-blue-500" /> : <Lock className="w-8 h-8 text-blue-500" />}
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight text-white mb-2">
-            {isGuestMode ? 'Join as Guest' : 'Welcome Back'}
-          </h1>
-          <p className="text-slate-400">
-            {isGuestMode ? 'Enter your name to join the meeting' : 'Enter your credentials to access your meetings'}
-          </p>
-        </div>
+      <motion.div
+        initial={{ opacity: 0, y: 30 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+        className="relative z-10 w-full max-w-[440px]"
+      >
+        <AnimatePresence mode="wait">
+          {!isSuccess ? (
+            <motion.div
+              key="login-form"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95, filter: "blur(15px)" }}
+              transition={{ duration: 0.5 }}
+            >
+              <div className="mb-10 text-center">
+                <motion.div
+                  initial={{ scale: 0, rotate: -20 }}
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={{ type: "spring", damping: 15, stiffness: 260, delay: 0.2 }}
+                  className="inline-flex items-center justify-center w-20 h-20 mb-6 rounded-[2.5rem] bg-white border border-slate-200 shadow-[0_8px_30px_rgba(0,0,0,0.04)] group overflow-hidden relative"
+                >
+                  <div className="absolute inset-0 bg-gradient-to-tr from-blue-50 to-indigo-50 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+                  {isGuestMode ? (
+                    <User className="w-9 h-9 text-indigo-600 relative z-10" />
+                  ) : (
+                    <Lock className="w-9 h-9 text-indigo-600 relative z-10" />
+                  )}
+                </motion.div>
+                <motion.h1
+                  initial={{ opacity: 0, y: 15 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.3 }}
+                  className="text-4xl font-extrabold tracking-tight text-slate-800 mb-3"
+                >
+                  {isGuestMode ? 'Join Meeting' : 'Welcome Back'}
+                </motion.h1>
+                <motion.p
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.4 }}
+                  className="text-slate-500 text-lg"
+                >
+                  {isGuestMode ? 'Step into the workspace' : 'Ready for your next session?'}
+                </motion.p>
+              </div>
 
-        <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800 p-8 rounded-3xl shadow-2xl">
-          <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="bg-white/80 backdrop-blur-3xl border border-slate-200 p-10 rounded-[2.5rem] shadow-[0_20px_50px_-20px_rgba(0,0,0,0.1)] relative overflow-hidden group">
+                <form onSubmit={handleSubmit} className="space-y-7 relative z-10">
+                  {isGuestMode ? (
+                    <div className="space-y-2.5">
+                      <label className="text-[11px] uppercase font-bold text-slate-400 ml-1 tracking-[0.15em]">Identity</label>
+                      <div className="relative group/input">
+                        <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within/input:text-indigo-600 transition-colors" />
+                        <input
+                          type="text"
+                          required
+                          value={guestName}
+                          onChange={(e) => setGuestName(e.target.value)}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-2xl py-4 pl-12 pr-4 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/5 focus:border-indigo-500/50 transition-all text-base"
+                          placeholder="What should we call you?"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="space-y-2.5">
+                        <label className="text-[11px] uppercase font-bold text-slate-400 ml-1 tracking-[0.15em]">Account</label>
+                        <div className="relative group/input">
+                          <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within/input:text-indigo-600 transition-colors" />
+                          <input
+                            type="email"
+                            required
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl py-4 pl-12 pr-4 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/5 focus:border-indigo-500/50 transition-all text-base"
+                            placeholder="name@example.com"
+                          />
+                        </div>
+                      </div>
 
-            {isGuestMode ? (
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300 ml-1">Display Name</label>
-                <div className="relative">
-                  <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
-                  <input
-                    type="text"
-                    required
-                    value={guestName}
-                    onChange={(e) => setGuestName(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-12 pr-4 text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-all"
-                    placeholder="Your Name"
+                      <div className="space-y-2.5">
+                        <div className="flex justify-between items-center ml-1">
+                          <label className="text-[11px] uppercase font-bold text-slate-400 tracking-[0.15em]">Security</label>
+                          <button type="button" className="text-[10px] font-bold text-indigo-600 hover:text-indigo-500 transition-colors tracking-wider uppercase">Forgot?</button>
+                        </div>
+                        <div className="relative group/input">
+                          <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 group-focus-within/input:text-indigo-600 transition-colors" />
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            required
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl py-4 pl-12 pr-12 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/5 focus:border-indigo-500/50 transition-all text-base font-mono"
+                            placeholder="••••••••"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(!showPassword)}
+                            className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 transition-colors"
+                          >
+                            {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  <motion.button
+                    whileHover={{ scale: 1.01, translateY: -2 }}
+                    whileTap={{ scale: 0.98 }}
+                    type="submit"
+                    disabled={isLoading}
+                    className="group w-full relative h-[60px] overflow-hidden rounded-2xl bg-indigo-600 text-white font-bold text-lg shadow-[0_10px_30px_-10px_rgba(79,70,229,0.4)] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <div className="absolute inset-0 bg-gradient-to-r from-blue-600 to-indigo-600 group-hover:scale-110 transition-transform duration-500" />
+                    <div className="relative z-10 flex items-center justify-center gap-3">
+                      {isLoading ? (
+                        <Loader2 className="w-6 h-6 animate-spin" />
+                      ) : (
+                        <>
+                          <span>{isGuestMode ? 'Step Inside' : 'Continue'}</span>
+                          <CheckCircle2 className="w-5 h-5 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all" />
+                        </>
+                      )}
+                    </div>
+                  </motion.button>
+                </form>
+              </div>
+
+              {!isGuestMode && (
+                <motion.p
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.6 }}
+                  className="mt-8 text-center text-slate-500 text-sm"
+                >
+                  Need a dedicated workspace?{' '}
+                  <button className="text-slate-800 font-bold hover:text-indigo-600 transition-colors underline underline-offset-4 decoration-slate-200">Contact Sales</button>
+                </motion.p>
+              )}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="success-state"
+              initial={{ opacity: 0, scale: 0.9, y: 40 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={{ type: "spring", damping: 15, stiffness: 200 }}
+              className="flex flex-col items-center justify-center space-y-8 text-center"
+            >
+              <div className="relative">
+                <motion.div
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: "spring", damping: 12, stiffness: 200, delay: 0.1 }}
+                  className="w-32 h-32 rounded-[3rem] bg-indigo-50 border border-indigo-100 flex items-center justify-center relative overflow-hidden"
+                >
+                  <motion.div
+                    animate={{ rotate: 360 }}
+                    transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
+                    className="absolute inset-0 bg-gradient-to-tr from-blue-500/10 to-transparent"
+                  />
+                  <CheckCircle2 className="w-16 h-16 text-indigo-600 relative z-10" />
+                </motion.div>
+
+                <motion.div
+                  animate={{ scale: [1, 1.4], opacity: [0.3, 0] }}
+                  transition={{ duration: 1, repeat: Infinity }}
+                  className="absolute inset-0 rounded-full bg-indigo-500/20"
+                />
+              </div>
+
+              <div className="space-y-3">
+                <motion.h2
+                  initial={{ opacity: 0, y: 15 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.3 }}
+                  className="text-5xl font-black text-slate-800 tracking-tight"
+                >
+                  Welcome, {successUser?.name.split(' ')[0]}!
+                </motion.h2>
+                <motion.p
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.4 }}
+                  className="text-slate-500 text-xl font-medium"
+                >
+                  Preparing your workspace experience...
+                </motion.p>
+              </div>
+
+              <div className="w-full max-w-[280px] space-y-3">
+                <div className="flex justify-between text-[10px] uppercase font-bold text-slate-400 tracking-widest px-1">
+                  <span>Authorizing</span>
+                  <span>100%</span>
+                </div>
+                <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: "100%" }}
+                    transition={{ duration: 1.2, ease: "easeInOut" }}
+                    className="h-full bg-gradient-to-r from-blue-600 to-indigo-600 shadow-[0_0_15px_rgba(79,70,229,0.3)]"
                   />
                 </div>
               </div>
-            ) : (
-              <>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-300 ml-1">Email Address</label>
-                  <div className="relative">
-                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-12 pr-4 text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-all"
-                      placeholder="name@example.com"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex justify-between items-center ml-1">
-                    <label className="text-sm font-medium text-slate-300">Password</label>
-                    <button type="button" className="text-xs text-blue-400 hover:text-blue-300 transition-colors">Forgot password?</button>
-                  </div>
-                  <div className="relative">
-                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-12 pr-12 text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-all font-mono"
-                      placeholder="••••••••"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-blue-400 transition-colors"
-                    >
-                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-blue-600/50 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl shadow-lg shadow-blue-600/20 transition-all active:scale-[0.98] flex items-center justify-center gap-2"
-            >
-              {isLoading ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                isGuestMode ? 'Join Meeting' : 'Sign In'
-              )}
-            </button>
-          </form>
-        </div>
-      </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
     </div>
   );
 }
@@ -210,8 +352,8 @@ function SignInContent() {
 export default function SignInPage() {
   return (
     <Suspense fallback={
-      <div className="flex min-h-screen items-center justify-center bg-slate-950">
-        <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
+      <div className="flex min-h-screen items-center justify-center bg-[#f8fafc]">
+        <Loader2 className="w-8 h-8 text-indigo-600 animate-spin" />
       </div>
     }>
       <SignInContent />

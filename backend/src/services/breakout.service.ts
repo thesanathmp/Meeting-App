@@ -16,6 +16,15 @@ export async function randomSplit(meetingId: string, roomCount: number) {
     throw new Error('No participants available to split into breakout rooms.');
   }
 
+  // Enforce Plan-based limit
+  const meeting = await meetingRepo.findMeetingById(meetingId);
+  if (!meeting) throw new Error('Meeting not found');
+
+  const maxRooms = meeting.max_breakout_rooms || 0;
+  if (roomCount > maxRooms) {
+    throw new Error(`Your current plan allows a maximum of ${maxRooms} breakout rooms.`);
+  }
+
   return await db.transaction(async (trx) => {
     // 1. Clear existing breakout rooms for this meeting
     await breakoutRepo.deleteBreakoutRooms(meetingId, trx);

@@ -39,3 +39,13 @@ export const authenticate = (req: AuthenticatedRequest, _res: Response, next: Ne
     next(new UnauthorizedError('Invalid or expired token'));
   }
 };
+
+/**
+ * Restricts access to Super Admin accounts only.
+ */
+export const superadminOnly = (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
+  if (!req.user || req.user.role !== 'superadmin') {
+    return next(new UnauthorizedError('Forbidden: Super Admin access required'));
+  }
+  next();
+};

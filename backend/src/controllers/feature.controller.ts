@@ -8,7 +8,7 @@ import { NotFoundError } from '../shared/errors/app-error.js';
  */
 export async function listMeetingFeatures(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const meetingId = req.params.meetingId as string;
+    const { meetingId } = req.params;
     const features = await featureRepo.getMeetingFeatures(meetingId);
 
     res.status(200).json({
@@ -25,8 +25,7 @@ export async function listMeetingFeatures(req: AuthenticatedRequest, res: Respon
  */
 export async function toggleFeature(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const meetingId = req.params.meetingId as string;
-    const featureKey = req.params.featureKey as string;
+    const { meetingId, featureKey } = req.params;
     const { isEnabled, settings } = req.body;
 
     const [updated] = await featureRepo.updateFeatureState(meetingId, featureKey, isEnabled, settings);

@@ -1,5 +1,4 @@
-import React from 'react';
-import { ShieldCheck, Zap, Crown, Sparkles, ArrowRight } from 'lucide-react';
+import { ShieldCheck, Zap, Crown, Sparkles, ArrowRight, TrendingUp, Users, Star, Shield, Gem, Rocket, Hash } from 'lucide-react';
 import { FeatureItem } from './Shared';
 
 interface BillingTabProps {
@@ -9,7 +8,19 @@ interface BillingTabProps {
   plans: any[];
   fetchTenantInfo: () => void;
   fetchPlans: () => void;
+  onUpgrade: (planId: number) => void;
+  isUpgrading: boolean;
 }
+
+const AVAILABLE_ICONS = [
+  { key: 'Hash', icon: Hash },
+  { key: 'Star', icon: Star },
+  { key: 'Shield', icon: Shield },
+  { key: 'Zap', icon: Zap },
+  { key: 'Gem', icon: Gem },
+  { key: 'Crown', icon: Crown },
+  { key: 'Rocket', icon: Rocket }
+];
 
 export default function BillingTab({
   tenantInfo,
@@ -17,150 +28,193 @@ export default function BillingTab({
   members,
   plans,
   fetchTenantInfo,
-  fetchPlans
+  fetchPlans,
+  onUpgrade,
+  isUpgrading
 }: BillingTabProps) {
+  const getIcon = (key: string) => {
+    const found = AVAILABLE_ICONS.find(i => i.key === key);
+    return found ? found.icon : Hash;
+  };
+
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
+    <div className="space-y-10 animate-in fade-in duration-700">
+      <div className="flex items-center justify-between gap-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-black bg-gradient-to-r from-slate-900 to-slate-600 bg-clip-text text-transparent tracking-tight">
             Billing & Plans
           </h1>
-          <p className="text-slate-500 mt-1 text-sm hidden sm:block">Manage your subscription and organization resource limits.</p>
+          <p className="text-slate-500 mt-2 text-sm hidden sm:block font-medium">Manage your subscription, organization limits, and resource consumption.</p>
         </div>
       </div>
 
       {/* Current Plan Overview */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-        <div className="lg:col-span-2 bg-gradient-to-br from-indigo-600/20 via-blue-600/10 to-purple-600/5 border border-blue-500/20 rounded-2xl sm:rounded-3xl p-5 sm:p-8 relative overflow-hidden group">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
+        <div className="lg:col-span-2 bg-gradient-to-br from-indigo-600 to-blue-700 border border-indigo-500/20 rounded-[2.5rem] p-8 sm:p-10 relative overflow-hidden group shadow-2xl shadow-indigo-600/20">
           {/* Animated background elements */}
-          <div className="absolute top-0 right-0 p-8 opacity-[0.07] group-hover:scale-110 group-hover:opacity-[0.12] transition-all duration-700">
-            <ShieldCheck className="w-40 h-40 text-white" />
+          <div className="absolute top-0 right-0 p-10 opacity-[0.08] group-hover:scale-110 group-hover:rotate-12 transition-all duration-700">
+            <ShieldCheck className="w-56 h-56 text-white" />
           </div>
-          <div className="absolute bottom-0 left-0 w-64 h-64 bg-gradient-to-tr from-blue-600/10 to-transparent rounded-tr-full opacity-0 group-hover:opacity-100 transition-all duration-700" />
+          <div className="absolute -bottom-20 -left-20 w-80 h-80 bg-white/10 rounded-full blur-3xl opacity-0 group-hover:opacity-100 transition-all duration-700" />
 
           <div className="relative z-10">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-gradient-to-r from-blue-500 to-indigo-500 text-white text-[10px] font-black uppercase rounded-full tracking-widest shadow-lg shadow-blue-500/25">
-              <Sparkles className="w-3 h-3" />
-              Active Plan
+            <span className="inline-flex items-center gap-2 px-4 py-1.5 bg-white/15 backdrop-blur-md text-white text-[10px] font-black uppercase rounded-full tracking-[0.2em] shadow-lg border border-white/10">
+              <Sparkles className="w-3.5 h-3.5" />
+              Active Subscription
             </span>
-            <h2 className="text-2xl sm:text-4xl font-black text-white mt-4 mb-2 uppercase tracking-tighter">
+            <h2 className="text-3xl sm:text-5xl font-black text-white mt-6 mb-3 uppercase tracking-tighter">
               {tenantInfo?.plan_name || (currentPlanName === 'free' ? 'Starter Free' : currentPlanName === 'pro' ? 'Professional' : 'Enterprise')}
             </h2>
-            <p className="text-slate-400 max-w-md leading-relaxed">Your workspace is currently utilizing the {tenantInfo?.plan_name || currentPlanName} tier features. Upgrade to unlock advanced moderation and larger meetings.</p>
+            <p className="text-indigo-100 max-w-md leading-relaxed font-medium">Your workspace is currently utilizing the {tenantInfo?.plan_name || currentPlanName} tier features. Scales beautifully with your team's growth.</p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-6 mt-6 sm:mt-10">
-              <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-white/[0.04] border border-white/[0.06]">
-                <p className="text-[10px] font-bold text-slate-500 uppercase mb-2 tracking-widest">Participants</p>
-                <p className="text-2xl font-bold text-white">{tenantInfo?.max_participants || 10}</p>
-                <p className="text-[10px] text-slate-500 mt-1">per meeting</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 mt-10">
+              <div className="p-5 rounded-3xl bg-white/10 border border-white/10 backdrop-blur-sm group/card hover:bg-white/15 transition-all">
+                <p className="text-[10px] font-black text-indigo-200 uppercase mb-2 tracking-[0.15em]">Capacity</p>
+                <div className="flex items-baseline gap-1">
+                  <p className="text-3xl font-black text-white">{tenantInfo?.max_participants || 10}</p>
+                  <span className="text-xs text-indigo-200 font-bold">users</span>
+                </div>
+                <p className="text-[10px] text-indigo-200/60 mt-1 font-bold">per meeting</p>
               </div>
-              <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-white/[0.04] border border-white/[0.06]">
-                <p className="text-[10px] font-bold text-slate-500 uppercase mb-2 tracking-widest">Duration</p>
-                <p className="text-2xl font-bold text-white">{tenantInfo?.session_time_limit_mins || 60}</p>
-                <p className="text-[10px] text-slate-500 mt-1">minutes max</p>
+              <div className="p-5 rounded-3xl bg-white/10 border border-white/10 backdrop-blur-sm group/card hover:bg-white/15 transition-all">
+                <p className="text-[10px] font-black text-indigo-200 uppercase mb-2 tracking-[0.15em]">Duration</p>
+                <div className="flex items-baseline gap-1">
+                  <p className="text-3xl font-black text-white">{tenantInfo?.session_time_limit_mins || 60}</p>
+                  <span className="text-xs text-indigo-200 font-bold">mins</span>
+                </div>
+                <p className="text-[10px] text-indigo-200/60 mt-1 font-bold">per session</p>
               </div>
-              <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-white/[0.04] border border-white/[0.06]">
-                <p className="text-[10px] font-bold text-slate-500 uppercase mb-2 tracking-widest">Concurrency</p>
-                <p className="text-2xl font-bold text-white">{tenantInfo?.max_concurrent_meetings || 1}</p>
-                <p className="text-[10px] text-slate-500 mt-1">simultaneous</p>
+              <div className="p-5 rounded-3xl bg-white/10 border border-white/10 backdrop-blur-sm group/card hover:bg-white/15 transition-all">
+                <p className="text-[10px] font-black text-indigo-200 uppercase mb-2 tracking-[0.15em]">Breakouts</p>
+                <div className="flex items-baseline gap-1">
+                  <p className="text-3xl font-black text-white">{tenantInfo?.max_breakout_rooms || 0}</p>
+                  <span className="text-xs text-indigo-200 font-bold">rooms</span>
+                </div>
+                <p className="text-[10px] text-indigo-200/60 mt-1 font-bold">per session</p>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-slate-900 to-slate-900/80 border border-slate-800/80 rounded-2xl sm:rounded-3xl p-5 sm:p-8 flex flex-col justify-between">
+        <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 sm:p-10 flex flex-col justify-between shadow-[0_8px_30px_rgba(0,0,0,0.02)]">
           <div>
-            <h3 className="text-lg font-bold text-white mb-1">Usage Summary</h3>
-            <p className="text-sm text-slate-500">Current month consumption</p>
+            <div className="flex items-center gap-3 mb-2">
+              <TrendingUp className="w-5 h-5 text-indigo-600" />
+              <h3 className="text-xl font-black text-slate-800 tracking-tight">Usage Pulse</h3>
+            </div>
+            <p className="text-sm text-slate-400 font-medium">Monthly resource consumption</p>
           </div>
-          <div className="space-y-5 my-8">
-            <div className="space-y-2.5">
-              <div className="flex justify-between text-xs font-bold uppercase tracking-wider">
-                <span className="text-slate-400">Minutes Used</span>
-                <span className="text-white">420 / 1000</span>
+          <div className="space-y-8 my-10">
+            <div className="space-y-3">
+              <div className="flex justify-between items-end">
+                <div>
+                  <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Minutes Streamed</p>
+                  <p className="text-lg font-black text-slate-800 mt-0.5">420 <span className="text-xs text-slate-400 font-bold">/ 1000</span></p>
+                </div>
+                <span className="text-xs font-black text-indigo-600">42%</span>
               </div>
-              <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
-                <div className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 w-[42%] rounded-full transition-all duration-1000" />
+              <div className="h-3 bg-slate-50 rounded-full overflow-hidden border border-slate-100">
+                <div className="h-full bg-gradient-to-r from-indigo-500 to-blue-500 w-[42%] rounded-full shadow-sm transition-all duration-1000" />
               </div>
             </div>
-            <div className="space-y-2.5">
-              <div className="flex justify-between text-xs font-bold uppercase tracking-wider">
-                <span className="text-slate-400">Active Users</span>
-                <span className="text-white">{members.length} / {tenantInfo?.total_users_limit || '∞'}</span>
+            <div className="space-y-3">
+              <div className="flex justify-between items-end">
+                <div>
+                  <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Active Seats</p>
+                  <p className="text-lg font-black text-slate-800 mt-0.5">{members.length} <span className="text-xs text-slate-400 font-bold">/ {tenantInfo?.total_users_limit || '∞'}</span></p>
+                </div>
+                <span className="text-xs font-black text-blue-600">{Math.round((members.length / (tenantInfo?.total_users_limit || 10)) * 100)}%</span>
               </div>
-              <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div className="h-3 bg-slate-50 rounded-full overflow-hidden border border-slate-100">
                 <div
-                  className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-1000"
+                  className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full shadow-sm transition-all duration-1000"
                   style={{ width: `${Math.min(100, (members.length / (tenantInfo?.total_users_limit || 10)) * 100)}%` }}
                 />
               </div>
             </div>
           </div>
-          <button className="w-full py-3 rounded-xl border border-slate-800 text-sm font-bold text-white hover:bg-white/[0.03] hover:border-slate-700 transition-all">
-            View detailed usage
+          <button className="w-full py-4 rounded-2xl border border-slate-200 text-sm font-black text-slate-600 hover:bg-slate-50 hover:text-slate-800 transition-all flex items-center justify-center gap-2 group">
+            View Analytics
+            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </button>
         </div>
       </div>
 
       {/* Plan Comparison */}
-      <div className="space-y-6 pt-4">
-        <h3 className="text-xl font-bold text-white">Available Upgrades</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+      <div className="space-y-8 pt-6">
+        <div className="flex flex-col items-center text-center space-y-2 mb-10">
+          <h3 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">Ready to scale up?</h3>
+          <p className="text-slate-500 font-medium max-w-xl">Choose the perfect tier for your growing organization's needs.</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
           {plans.map((plan) => {
-            const isActive = currentPlanName === plan.name;
+            const isActive = tenantInfo?.plan_id === plan.id;
             const isPro = plan.name === 'pro';
+            const Icon = getIcon(plan.icon_key);
             return (
               <div
                 key={plan.id}
-                className={`relative p-8 rounded-[2rem] border transition-all duration-500 flex flex-col ${isActive
-                  ? 'bg-gradient-to-br from-blue-600/10 to-indigo-600/5 border-blue-500/40 shadow-xl shadow-blue-500/5'
+                className={`relative p-10 rounded-[3rem] border transition-all duration-500 flex flex-col group ${isActive
+                  ? 'bg-indigo-50/50 border-indigo-200 shadow-xl shadow-indigo-500/5'
                   : isPro
-                    ? 'bg-gradient-to-br from-slate-900 to-slate-900/80 border-slate-700 hover:border-blue-500/30 hover:shadow-lg hover:shadow-blue-500/5'
-                    : 'bg-gradient-to-br from-slate-900/50 to-slate-950/50 border-slate-800 hover:border-slate-700'
-                }`}
+                    ? 'bg-white border-slate-200 hover:border-indigo-400 hover:shadow-2xl hover:shadow-indigo-500/10'
+                    : 'bg-white border-slate-100 hover:border-slate-300'
+                  }`}
               >
-                {isPro && !isActive && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <span className="px-3 py-1 text-[9px] font-black uppercase tracking-widest bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-full shadow-lg shadow-blue-600/25">
-                      Popular
+                {isActive && (
+                  <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-20">
+                    <span className="px-5 py-1.5 text-[10px] font-black uppercase tracking-[0.2em] bg-indigo-500 text-white rounded-full shadow-xl shadow-indigo-500/20 flex items-center gap-2 whitespace-nowrap">
+                      Your Current Plan
                     </span>
                   </div>
                 )}
 
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-6 ${plan.name === 'free' ? 'bg-slate-800 text-slate-400' :
-                  plan.name === 'pro' ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/30' :
-                    'bg-gradient-to-br from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-600/30'
-                }`}>
-                  {plan.name === 'free' && <Zap className="w-6 h-6" />}
-                  {plan.name === 'pro' && <ShieldCheck className="w-6 h-6" />}
-                  {plan.name === 'enterprise' && <Crown className="w-6 h-6" />}
+                {!isActive && isPro && (
+                  <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-20">
+                    <span className="px-5 py-1.5 text-[10px] font-black uppercase tracking-[0.2em] bg-gradient-to-r from-indigo-600 to-blue-600 text-white rounded-full shadow-xl shadow-indigo-600/25">
+                      Most Popular
+                    </span>
+                  </div>
+                )}
+
+                <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-8 transition-transform group-hover:scale-110 duration-500 ${plan.name === 'free' ? 'bg-slate-100 text-slate-400' :
+                  plan.name === 'pro' ? 'bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-xl shadow-indigo-600/30' :
+                    'bg-gradient-to-br from-blue-600 to-purple-600 text-white shadow-xl shadow-blue-600/30'
+                  }`}>
+                  <Icon className="w-7 h-7" />
                 </div>
 
-                <h4 className="text-lg font-black text-white uppercase tracking-tighter mb-1">{plan.name}</h4>
-                <div className="flex items-baseline gap-1 mb-8">
-                  <span className="text-4xl font-bold text-white">${plan.price_tier === 'pro' ? '19' : plan.price_tier === 'enterprise' ? '99' : '0'}</span>
-                  <span className="text-xs text-slate-500 font-bold tracking-widest uppercase">/mo</span>
+                <h4 className="text-2xl font-black text-slate-800 uppercase tracking-tighter mb-2">{plan.name}</h4>
+                <div className="flex flex-col items-baseline gap-0 mb-10">
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-3xl sm:text-4xl font-black text-slate-800 tracking-tighter">
+                      {plan.currency === 'INR' ? '₹' : plan.currency === 'EUR' ? '€' : plan.currency === 'GBP' ? '£' : '$'}
+                      {plan.monthly_price || '0'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-black tracking-widest uppercase">/ month</span>
+                  </div>
                 </div>
 
-                <div className="space-y-4 flex-1">
-                  <FeatureItem label={`${plan.max_participants || 0} Participants`} />
-                  <FeatureItem label={`${plan.max_concurrent_meetings || 0} Concurrent Meetings`} />
-                  <FeatureItem label={plan.display_name || "Global workspace tier"} />
-                  <FeatureItem label={`${plan.session_time_limit_mins || 60} Min Duration`} />
+                <div className="space-y-5 flex-1">
+                  <FeatureItem label={`${plan.max_participants || 0} Seat Capacity`} active={isActive || isPro} />
+                  <FeatureItem label={`${plan.max_concurrent_meetings || 0} Parallel Rooms`} active={isActive || isPro} />
+                  <FeatureItem label={`${plan.max_breakout_rooms || 0} Breakout Rooms`} active={isActive || isPro} />
+                  <FeatureItem label={`${plan.session_time_limit_mins || 60} Min Sessions`} active={isActive || isPro} />
+                  {plan.name === 'enterprise' && <FeatureItem label="24/7 Priority Support" active={true} />}
                 </div>
 
                 <button
-                  disabled={isActive}
-                  className={`group mt-10 w-full py-4 rounded-2xl font-bold text-sm transition-all flex items-center justify-center gap-2 ${isActive
-                    ? 'bg-blue-600/10 text-blue-400 border border-blue-500/20 cursor-default'
-                    : 'bg-white text-black hover:bg-slate-100 shadow-lg shadow-white/5 hover:shadow-white/10'
-                  }`}
+                  disabled={isActive || isUpgrading}
+                  onClick={() => onUpgrade(plan.id)}
+                  className={`group mt-12 w-full py-5 rounded-2xl font-black text-sm transition-all flex items-center justify-center gap-3 shadow-sm ${isActive
+                    ? 'bg-indigo-100 text-indigo-600 border border-indigo-200 cursor-default'
+                    : 'bg-slate-900 text-white hover:bg-slate-800 hover:shadow-xl hover:shadow-slate-900/20 active:scale-[0.98] disabled:opacity-50'
+                    }`}
                 >
-                  {isActive ? 'Current Plan' : (
+                  {isActive ? 'Currently Active' : isUpgrading ? 'Upgrading...' : (
                     <>
-                      Upgrade Workspace
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                      Upgrade Now
+                      <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                     </>
                   )}
                 </button>

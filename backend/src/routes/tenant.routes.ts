@@ -12,19 +12,30 @@ const router = Router();
  *     description: Multi-tenant organizational management and platform scaling.
  */
 
+router.get('/me', authenticate, authorize(['superadmin', 'tenant_admin']), tenantController.getMe);
+
 /**
  * @openapi
- * /tenants/me:
- *   get:
- *     summary: Retrieve organization and plan info for the current workspace admin
+ * /tenants/upgrade:
+ *   post:
+ *     summary: Change the organization's subscription plan
  *     tags: [Tenants]
  *     security:
  *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [plan_id]
+ *             properties:
+ *               plan_id: { type: integer }
  *     responses:
  *       200:
- *         description: Organization details and subscription plan info retrieved successfully
+ *         description: Plan upgraded successfully
  */
-router.get('/me', authenticate, authorize(['superadmin', 'tenant_admin']), tenantController.getMe);
+router.post('/upgrade', authenticate, authorize(['tenant_admin']), tenantController.upgradePlan);
 
 // Management routes restricted to Superadmins
 router.use(authenticate, authorize(['superadmin']));

@@ -205,6 +205,17 @@ router.post('/', meetingController.scheduleMeeting);
  *     tags: [Meetings]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 10
  *     responses:
  *       200:
  *         description: Meetings retrieved successfully
@@ -216,9 +227,18 @@ router.post('/', meetingController.scheduleMeeting);
  *                 - type: object
  *                   properties:
  *                     data:
- *                       type: array
- *                       items:
- *                         $ref: '#/components/schemas/Meeting'
+ *                       type: object
+ *                       properties:
+ *                         meetings:
+ *                           type: array
+ *                           items:
+ *                             $ref: '#/components/schemas/Meeting'
+ *                         total:
+ *                           type: integer
+ *                         page:
+ *                           type: integer
+ *                         limit:
+ *                           type: integer
  */
 router.get('/', meetingController.listMeetings);
 
@@ -237,9 +257,39 @@ router.get('/', meetingController.listMeetings);
  *         required: true
  *         schema:
  *           type: integer
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 10
  *     responses:
  *       200:
  *         description: User meetings retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/ApiResponse'
+ *                 - type: object
+ *                   properties:
+ *                     data:
+ *                       type: object
+ *                       properties:
+ *                         meetings:
+ *                           type: array
+ *                           items:
+ *                             $ref: '#/components/schemas/Meeting'
+ *                         total:
+ *                           type: integer
+ *                         page:
+ *                           type: integer
+ *                         limit:
+ *                           type: integer
  */
 router.get('/user/:userId', meetingController.listUserMeetings);
 

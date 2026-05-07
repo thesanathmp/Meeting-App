@@ -1,0 +1,259 @@
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { io, Socket } from 'socket.io-client';
+import { toast } from 'sonner';
+import { useRouter } from 'next/navigation';
+import { User } from '@/types/user';
+import { authenticatedFetch } from '@/lib/api';
+
+interface UseMeetingSocketProps {
+  meetingId: string;
+  user: User | null;
+  activeConnection: boolean;
+  onMeetingEnded?: (reason?: string) => void;
+  onRoleUpdated?: (data: any) => void;
+  onFeatureUpdated?: (data: any) => void;
+  onBreakoutStarted?: (data: any) => void;
+  onParticipantMoved?: (data: any) => void;
+  onBreakoutEnded?: () => void;
+  onAudioStatusChanged?: (data: any) => void;
+  onVideoStatusChanged?: (data: any) => void;
+}
+
+export function useMeetingSocket({
+  meetingId,
+  user,
+  activeConnection,
+  onMeetingEnded,
+  onRoleUpdated,
+  onFeatureUpdated,
+  onBreakoutStarted,
+  onParticipantMoved,
+  onBreakoutEnded,
+  onAudioStatusChanged,
+  onVideoStatusChanged
+}: UseMeetingSocketProps) {
+  const router = useRouter();
+  const socketRef = useRef<Socket | null>(null);
+  const [messages, setMessages] = useState<any[]>([]);
+  const [participantsInfo, setParticipantsInfo] = useState<any[]>([]);
+  const [remotePresenterId, setRemotePresenterId] = useState<number | null>(null);
+  const [annotationSettings, setAnnotationSettings] = useState({ enabled: true, internalOnly: false });
+  const [meetingChannelId, setMeetingChannelId] = useState<string | null>(null);
+  const [meetingInfo, setMeetingInfo] = useState<any>(null);
+
+  // Use refs for callbacks to avoid re-triggering the effect
+  const callbacksRef = useRef({
+    onMeetingEnded,
+    onRoleUpdated,
+    onFeatureUpdated,
+    onBreakoutStarted,
+    onParticipantMoved,
+    onBreakoutEnded,
+    onAudioStatusChanged,
+    onVideoStatusChanged
+  });
+
+  useEffect(() => {
+    callbacksRef.current = {
+      onMeetingEnded,
+      onRoleUpdated,
+      onFeatureUpdated,
+      onBreakoutStarted,
+      onParticipantMoved,
+      onBreakoutEnded,
+      onAudioStatusChanged,
+      onVideoStatusChanged
+    };
+  });
+
+  // Handle Socket Lifecycle
+  useEffect(() => {
+    if (!activeConnection || !meetingId || !user?.id || socketRef.current) return;
+
+    const socketBaseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace('/api/v1', '');
+    const socket = io(socketBaseUrl, {
+      reconnectionAttempts: 5,
+      timeout: 10000,
+      transports: ['websocket'],
+    });
+    socketRef.current = socket;
+
+    socket.emit('join-meeting', { 
+      meeting_id: meetingId, 
+      user_id: Number(user.id), 
+      name: user.name 
+    });
+
+    socket.on('user-joined', (p: any) => {
+      toast.success(`${p.name} joined the meeting`);
+      setParticipantsInfo(prev => {
+        if (prev.find(item => Number(item.user_id) === Number(p.user_id))) return prev;
+        return [...prev, { user_id: Number(p.user_id), name: p.name, role: 'Participant' }];
+      });
+    });
+
+    socket.on('user-left', (p: any) => {
+      toast.info(`${p.name} left the meeting`);
+    });
+
+    socket.on('meeting-ended', (data: any) => {
+      callbacksRef.current.onMeetingEnded?.(data.reason);
+    });
+
+    socket.on('audio-status-changed', (data: any) => {
+      callbacksRef.current.onAudioStatusChanged?.(data);
+    });
+
+    socket.on('video-status-changed', (data: any) => {
+      callbacksRef.current.onVideoStatusChanged?.(data);
+    });
+
+    socket.on('role-updated', (data: any) => {
+      setParticipantsInfo(prev => prev.map(p => p.user_id === data.userId ? { ...p, role: data.role } : p));
+      callbacksRef.current.onRoleUpdated?.(data);
+    });
+
+    socket.on('feature-updated', (data: any) => {
+      callbacksRef.current.onFeatureUpdated?.(data);
+    });
+
+    socket.on('breakout-rooms-started', (data: any) => {
+      callbacksRef.current.onBreakoutStarted?.(data);
+    });
+
+    socket.on('participant-moved', (data: any) => {
+      callbacksRef.current.onParticipantMoved?.(data);
+    });
+
+    socket.on('breakout-rooms-ended', () => {
+      callbacksRef.current.onBreakoutEnded?.();
+    });
+
+    socket.on('receive-chat-message', (msg: any) => {
+      setMessages(prev => [...prev, msg]);
+    });
+
+    socket.on('screen-share-started', (data: { user_id: number, name: string }) => {
+      setRemotePresenterId(data.user_id);
+      toast.info(`${data.name} is presenting their screen`);
+    });
+
+    socket.on('screen-share-stopped', () => {
+      setRemotePresenterId(null);
+    });
+
+    socket.on('annotation-settings-updated', (data: any) => {
+      setAnnotationSettings(data);
+    });
+
+    // Initial Fetch
+    const fetchData = async () => {
+      try {
+        const mres = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/meetings/${meetingId}`);
+        const mdata = await mres?.json();
+        if (mdata?.success && mdata.data) {
+          setMeetingInfo(mdata.data);
+          if (mdata.data.participants) {
+            setParticipantsInfo(mdata.data.participants);
+          }
+        }
+
+        const cres = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/meeting/${meetingId}`);
+        const cdata = await cres?.json();
+        if (cdata?.success && cdata.data?.id) {
+          const channelId = cdata.data.id;
+          setMeetingChannelId(channelId);
+          const hres = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/channels/${channelId}/messages?limit=50`);
+          const hdata = await hres?.json();
+          if (hdata?.success && hdata.data) {
+            setMessages(hdata.data);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to fetch initial meeting data:', err);
+      }
+    };
+
+    fetchData();
+
+    return () => {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+    };
+  }, [activeConnection, meetingId, user?.id]);
+
+  const getParticipantName = (uid: string | number) => {
+    const p = participantsInfo.find((p: any) => Number(p.user_id) === Number(uid));
+    return p ? p.name : `User ${uid}`;
+  };
+
+  const getParticipantAvatar = (uid: string | number) => {
+    const p = participantsInfo.find((p: any) => Number(p.user_id) === Number(uid));
+    return p ? p.avatar_url : undefined;
+  };
+
+  const normalizedMessages = useMemo(() => {
+    return messages.map((m: any) => {
+      if (m.sender_id && m.content) {
+        return {
+          user_id: m.sender_id,
+          name: getParticipantName(m.sender_id),
+          text: m.content,
+          timestamp: m.created_at
+        };
+      }
+      return m;
+    }).sort((a: any, b: any) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+  }, [messages, participantsInfo]);
+
+  const sendMessage = async (chatInput: string) => {
+    if (!socketRef.current || !chatInput.trim() || !meetingChannelId || !user) return;
+
+    const text = chatInput.trim();
+
+    // 1. Save to DB for persistence
+    try {
+      await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ channel_id: meetingChannelId, content: text, type: 'text' })
+      });
+    } catch (err) {
+      console.error('Failed to save message:', err);
+    }
+
+    // 2. Emit via socket
+    const msgData = {
+      channel_id: meetingChannelId,
+      user_id: user.id,
+      name: user.name,
+      text: text,
+      timestamp: new Date().toISOString()
+    };
+
+    socketRef.current.emit('send-chat-message', msgData);
+    setMessages(prev => [...prev, msgData]);
+  };
+
+  const emitEvent = (event: string, data: any) => {
+    socketRef.current?.emit(event, { meeting_id: meetingId, actor_id: user?.id, ...data });
+  };
+
+  return {
+    socket: socketRef.current,
+    messages,
+    setMessages,
+    participantsInfo,
+    setParticipantsInfo,
+    remotePresenterId,
+    annotationSettings,
+    normalizedMessages,
+    getParticipantName,
+    getParticipantAvatar,
+    sendMessage,
+    emitEvent,
+    meetingChannelId,
+    meetingInfo
+  };
+}

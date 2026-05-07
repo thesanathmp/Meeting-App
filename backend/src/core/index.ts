@@ -3,6 +3,7 @@ import app from './app.js';
 import { env } from './env.js';
 import db from './database.js';
 import { initSocket } from '../services/socket.service.js';
+import { initWorkers } from '../services/worker.service.js';
 
 /**
  * Main entry point of the application.
@@ -20,6 +21,9 @@ const startServer = async () => {
     // 3. Initialize Socket.io
     initSocket(httpServer);
     console.log('✅ Socket.io initialized');
+
+    // 4. Initialize Workers
+    initWorkers();
 
     // 4. Start listening
     httpServer.listen(env.PORT, () => {

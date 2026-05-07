@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
-import { Plus, Hash, MessageSquare, Send, ChevronLeft } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Plus, Hash, MessageSquare, Send, ChevronLeft, User, Clock, Search } from 'lucide-react';
+import { usePresenceStore } from '@/store/presenceStore';
 
 interface ChatTabProps {
   channels: any[];
   activeChannel: any;
   setActiveChannel: (ch: any) => void;
+  activeDM: any;
+  setActiveDM: (dm: any) => void;
   setIsCreateChannelModalOpen: (val: boolean) => void;
   channelMessages: any[];
   user: any;
@@ -16,10 +19,13 @@ interface ChatTabProps {
   handleSendMessage: (e: React.FormEvent) => void;
 }
 
+
 export default function ChatTab({
   channels,
   activeChannel,
   setActiveChannel,
+  activeDM,
+  setActiveDM,
   setIsCreateChannelModalOpen,
   channelMessages,
   user,
@@ -30,144 +36,253 @@ export default function ChatTab({
   setChatInput,
   handleSendMessage
 }: ChatTabProps) {
-  const [showChannelList, setShowChannelList] = useState(!activeChannel);
+  const [sidebarMode, setSidebarMode] = useState<'channels' | 'dms'>(activeDM ? 'dms' : 'channels');
+  const [showMobileSidebar, setShowMobileSidebar] = useState(!activeChannel && !activeDM);
+  const { statuses, unreadDMs, clearUnread } = usePresenceStore();
+  const totalUnreadDMs = Object.values(unreadDMs).reduce((a, b) => a + b, 0);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [channelMessages]);
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'online': return 'bg-emerald-500';
+      case 'offline': return 'bg-slate-300';
+      case 'in_meeting': return 'bg-rose-500';
+      default: return 'bg-slate-300';
+    }
+  };
 
   return (
-    <div className="h-[calc(100vh-120px)] sm:h-[calc(100vh-160px)] flex flex-col sm:flex-row bg-gradient-to-br from-slate-950/80 to-slate-900/40 border border-slate-800/80 rounded-2xl overflow-hidden shadow-2xl backdrop-blur-xl">
-      {/* Channel Sidebar */}
-      <div className={`${showChannelList ? 'flex' : 'hidden'} sm:flex w-full sm:w-56 lg:w-64 border-b sm:border-b-0 sm:border-r border-slate-800/80 flex-col bg-slate-950/60 flex-shrink-0`}>
-        <div className="p-5 border-b border-slate-800/80 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Hash className="w-4 h-4 text-indigo-400" />
-            <h3 className="font-bold text-white text-sm">Channels</h3>
+    <div className="h-[calc(100vh-140px)] sm:h-[calc(100vh-180px)] flex bg-white border border-slate-200 rounded-[2.5rem] overflow-hidden shadow-2xl shadow-slate-200/50">
+
+      {/* 1. Mini Navigation Rail (Desktop Only) */}
+      <div className="hidden sm:flex w-20 flex-col items-center py-8 gap-6 bg-slate-900 border-r border-slate-800 flex-shrink-0">
+        <button
+          onClick={() => setSidebarMode('channels')}
+          className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-300 relative group ${sidebarMode === 'channels' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/40' : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white'
+            }`}
+          title="Channels"
+        >
+          <Hash className="w-6 h-6" />
+          {sidebarMode === 'channels' && <div className="absolute left-0 w-1 h-6 bg-white rounded-r-full" />}
+          <div className="absolute left-full ml-4 px-3 py-1.5 bg-slate-800 text-white text-[10px] font-black uppercase tracking-widest rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50 whitespace-nowrap">Channels</div>
+        </button>
+
+        <button
+          onClick={() => setSidebarMode('dms')}
+          className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-300 relative group ${sidebarMode === 'dms' ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/40' : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white'
+            }`}
+          title="Direct Messages"
+        >
+          <div className="relative">
+            <MessageSquare className="w-6 h-6" />
+            {totalUnreadDMs > 0 && sidebarMode !== 'dms' && (
+              <div className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-slate-900 shadow-lg">
+                {totalUnreadDMs > 9 ? '9+' : totalUnreadDMs}
+              </div>
+            )}
           </div>
-          <button
-            onClick={() => setIsCreateChannelModalOpen(true)}
-            className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 hover:text-white transition-all"
-          >
-            <Plus className="w-3.5 h-3.5" />
+          {sidebarMode === 'dms' && <div className="absolute left-0 w-1 h-6 bg-white rounded-r-full" />}
+          <div className="absolute left-full ml-4 px-3 py-1.5 bg-slate-800 text-white text-[10px] font-black uppercase tracking-widest rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50 whitespace-nowrap">Direct Messages</div>
+        </button>
+
+        <div className="mt-auto flex flex-col gap-6">
+          <button onClick={() => setIsCreateChannelModalOpen(true)} className="w-12 h-12 rounded-2xl bg-slate-800 text-slate-400 hover:bg-emerald-500 hover:text-white transition-all duration-300 flex items-center justify-center group relative">
+            <Plus className="w-6 h-6" />
+            <div className="absolute left-full ml-4 px-3 py-1.5 bg-slate-800 text-white text-[10px] font-black uppercase tracking-widest rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50 whitespace-nowrap">Create Channel</div>
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-2 space-y-0.5 custom-scrollbar">
-          {channels.map((ch) => (
-            <button
-              key={ch.id}
-              onClick={() => { setActiveChannel(ch); setShowChannelList(false); }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm transition-all duration-200 ${activeChannel?.id === ch.id
-                ? 'bg-gradient-to-r from-blue-600/15 to-indigo-600/10 text-blue-400 border border-blue-500/20 shadow-sm shadow-blue-500/5'
-                : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
-              }`}
-            >
-              <Hash className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate font-medium">{ch.name}</span>
-            </button>
-          ))}
-          {isChatLoading && (
-            <div className="flex items-center justify-center py-6">
-              <div className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-            </div>
+      </div>
+
+      {/* 2. List Sidebar */}
+      <div className={`${showMobileSidebar ? 'flex' : 'hidden'} sm:flex w-full sm:w-64 lg:w-72 border-r border-slate-100 flex-col bg-slate-50 flex-shrink-0`}>
+        {/* Header */}
+        <div className="p-6 border-b border-slate-100 bg-white/50 backdrop-blur-md">
+          <h3 className="font-black text-slate-800 text-sm tracking-tight uppercase tracking-[0.1em]">
+            {sidebarMode === 'channels' ? 'Channels' : 'Direct Messages'}
+          </h3>
+          <p className="text-[10px] text-slate-400 font-bold mt-1">
+            {sidebarMode === 'channels' ? `${channels.length} public streams` : `${members.length - 1} team members`}
+          </p>
+        </div>
+
+        {/* Search List (Subtle) */}
+        <div className="px-4 py-3">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+            <input type="text" placeholder="Search..." className="w-full bg-slate-100/50 border border-transparent focus:border-slate-200 rounded-xl py-2 pl-9 pr-4 text-[11px] font-medium outline-none transition-all" />
+          </div>
+        </div>
+
+        {/* Content List */}
+        <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+          {sidebarMode === 'channels' ? (
+            <>
+              {channels.map((ch) => (
+                <button
+                  key={ch.id}
+                  onClick={() => { setActiveChannel(ch); setActiveDM(null); setShowMobileSidebar(false); }}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition-all duration-300 group ${activeChannel?.id === ch.id
+                    ? 'bg-white text-indigo-600 shadow-sm border border-slate-100 font-black'
+                    : 'text-slate-500 hover:bg-white hover:text-slate-800'
+                    }`}
+                >
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all ${activeChannel?.id === ch.id ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-400 group-hover:bg-white group-hover:text-indigo-500'}`}>
+                    <Hash className="w-4 h-4" />
+                  </div>
+                  <span className="truncate tracking-tight">{ch.name}</span>
+                </button>
+              ))}
+              {channels.length === 0 && !isChatLoading && (
+                <div className="p-8 text-center">
+                  <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">No channels yet</p>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {members.filter(m => m.id !== user?.id).map((m) => {
+                const isActive = activeDM?.id === m.id;
+                const status = statuses[m.id] || m.status || 'offline';
+                const unreadCount = unreadDMs[m.id] || 0;
+                return (
+                  <button
+                    key={m.id}
+                    onClick={() => { setActiveDM(m); setActiveChannel(null); setShowMobileSidebar(false); clearUnread(m.id); }}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition-all duration-300 group ${isActive
+                      ? 'bg-white text-blue-600 shadow-sm border border-slate-100 font-black'
+                      : 'text-slate-500 hover:bg-white hover:text-slate-800'
+                      }`}
+                  >
+                    <div className="relative">
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-black shadow-sm ${isActive ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 text-slate-400 group-hover:bg-blue-50 group-hover:text-blue-600'}`}>
+                        {m.name.charAt(0).toUpperCase()}
+                      </div>
+                      <div className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-slate-50 ${getStatusColor(status)}`} />
+                    </div>
+                    <div className="flex flex-col min-w-0 text-left flex-1">
+                      <span className="truncate tracking-tight leading-none">{m.name}</span>
+                      <span className="text-[8px] uppercase font-black opacity-40 tracking-widest mt-1">{status}</span>
+                    </div>
+                    {unreadCount > 0 && !isActive && (
+                      <div className="w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-black flex items-center justify-center shadow-lg shadow-blue-600/20 animate-bounce">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </>
           )}
-          {!isChatLoading && channels.length === 0 && (
-            <div className="text-center py-8 px-4">
-              <div className="w-10 h-10 rounded-xl bg-slate-800/60 flex items-center justify-center mx-auto mb-3">
-                <Hash className="w-5 h-5 text-slate-600" />
-              </div>
-              <p className="text-xs text-slate-500">No channels yet</p>
-              <p className="text-[10px] text-slate-600 mt-1">Create one to start chatting</p>
+
+          {isChatLoading && (
+            <div className="flex items-center justify-center py-10">
+              <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
             </div>
           )}
         </div>
       </div>
 
-      {/* Chat Window */}
-      <div className={`${!showChannelList ? 'flex' : 'hidden'} sm:flex flex-1 flex-col min-w-0`}>
-        {activeChannel ? (
+      {/* 3. Chat Window */}
+      <div className={`${!showMobileSidebar ? 'flex' : 'hidden'} sm:flex flex-1 flex-col min-w-0 bg-white`}>
+        {(activeChannel || activeDM) ? (
           <>
-            {/* Channel Header */}
-            <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-800/80 flex items-center justify-between bg-slate-950/30 backdrop-blur-sm">
-              <div className="flex items-center gap-3">
-                <button className="sm:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] transition-all" onClick={() => setShowChannelList(true)}>
+            {/* Header */}
+            <div className="px-6 py-5 border-b border-slate-50 flex items-center justify-between bg-white/80 backdrop-blur-xl z-10 shadow-sm">
+              <div className="flex items-center gap-4">
+                <button className="sm:hidden w-9 h-9 flex items-center justify-center rounded-xl bg-slate-50 text-slate-500" onClick={() => setShowMobileSidebar(true)}>
                   <ChevronLeft className="w-5 h-5" />
                 </button>
-                <div className="w-8 h-8 rounded-lg bg-indigo-600/15 flex items-center justify-center">
-                  <Hash className="w-4 h-4 text-indigo-400" />
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shadow-sm ${activeChannel ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>
+                  {activeChannel ? <Hash className="w-5 h-5" /> : <MessageSquare className="w-5 h-5" />}
                 </div>
                 <div>
-                  <h3 className="font-bold text-white text-sm">{activeChannel.name}</h3>
-                  <p className="text-[10px] text-slate-500">{channelMessages.length} messages</p>
+                  <h3 className="font-black text-slate-800 text-lg tracking-tight leading-none">
+                    {activeChannel ? activeChannel.name : activeDM?.name}
+                  </h3>
+                  <p className="text-[10px] text-slate-400 font-black uppercase tracking-[0.15em] mt-1.5">{channelMessages.length} Messages in stream</p>
                 </div>
               </div>
             </div>
 
             {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto px-6 py-8 space-y-6 custom-scrollbar bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:24px_24px] [background-position:0_0]">
               {channelMessages.map((msg, i) => {
                 const isOwn = msg.sender_id === user?.id;
                 const senderName = isOwn ? 'You' : (members.find(m => m.id === msg.sender_id)?.name || 'Member');
-                const colors = ['text-blue-400', 'text-indigo-400', 'text-purple-400', 'text-pink-400', 'text-emerald-400', 'text-amber-400'];
-                const nameColor = isOwn ? 'text-blue-400' : colors[senderName.charCodeAt(0) % colors.length];
+                const colors = ['text-blue-600', 'text-indigo-600', 'text-purple-600', 'text-pink-600', 'text-emerald-600', 'text-amber-600'];
+                const nameColor = isOwn ? 'text-indigo-600' : colors[senderName.charCodeAt(0) % colors.length];
 
                 return (
-                  <div key={msg.id || i} className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <span className={`text-[10px] font-bold ${nameColor}`}>
+                  <div key={msg.id || i} className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'} group animate-in slide-in-from-bottom-2 duration-300`}>
+                    <div className={`flex items-center gap-3 mb-2 px-1 ${isOwn ? 'flex-row-reverse' : 'flex-row'}`}>
+                      <span className={`text-[10px] font-black uppercase tracking-[0.15em] ${nameColor}`}>
                         {senderName}
                       </span>
-                      <span className="text-[9px] text-slate-600">{new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      <span className="text-[10px] text-slate-400 font-bold uppercase">{new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
-                    <div className={`px-4 py-2.5 rounded-2xl text-sm max-w-[75%] break-words leading-relaxed ${isOwn
-                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-br-md shadow-lg shadow-blue-600/10'
-                      : 'bg-white/[0.05] text-slate-200 rounded-bl-md border border-white/[0.06]'
-                    }`}>
+                    <div className={`px-6 py-4 rounded-3xl text-sm max-w-[85%] sm:max-w-[70%] break-words leading-relaxed shadow-sm transition-all group-hover:shadow-md ${isOwn
+                      ? 'bg-indigo-600 text-white rounded-tr-md shadow-indigo-600/10 font-medium'
+                      : 'bg-white text-slate-800 rounded-tl-md border border-slate-100 font-medium'
+                      }`}>
                       {msg.content}
                     </div>
                   </div>
                 );
               })}
               {isMessagesLoading && (
-                <div className="flex items-center justify-center py-8">
-                  <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                <div className="flex items-center justify-center py-12">
+                  <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
                 </div>
               )}
               {channelMessages.length === 0 && !isMessagesLoading && (
-                <div className="h-full flex flex-col items-center justify-center text-center px-6">
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-600/10 to-purple-600/5 border border-indigo-500/10 flex items-center justify-center mb-4">
-                    <MessageSquare className="w-7 h-7 text-indigo-400/40" />
+                <div className="h-full flex flex-col items-center justify-center text-center px-10">
+                  <div className="w-20 h-20 rounded-[2.5rem] bg-indigo-50 border border-indigo-100 flex items-center justify-center mb-6 shadow-sm">
+                    <MessageSquare className="w-9 h-9 text-indigo-400" />
                   </div>
-                  <p className="text-sm font-bold text-slate-400">No messages yet</p>
-                  <p className="text-xs text-slate-600 mt-1">Start the conversation in <span className="text-indigo-400">#{activeChannel.name}</span></p>
+                  <p className="text-xl font-black text-slate-800 tracking-tight">No transmissions yet</p>
+                  <p className="text-sm text-slate-400 mt-2 font-medium">Initiate the first message in <span className={`${activeChannel ? 'text-indigo-600' : 'text-blue-600'} font-black`}>{activeChannel ? `#${activeChannel.name}` : activeDM?.name}</span> to begin collaboration.</p>
                 </div>
               )}
+              <div ref={messagesEndRef} />
             </div>
 
             {/* Message Input */}
-            <form onSubmit={handleSendMessage} className="px-4 sm:px-6 py-3 sm:py-4 border-t border-slate-800/80 bg-slate-950/30">
+            <form onSubmit={handleSendMessage} className="px-6 py-5 bg-white border-t border-slate-50">
               <div className="relative group">
                 <input
                   type="text"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder={`Message #${activeChannel.name}...`}
-                  className="w-full bg-white/[0.04] border border-white/[0.08] focus:border-blue-500/40 rounded-xl px-5 py-3.5 pr-14 text-sm text-white placeholder:text-slate-500 transition-all focus:ring-4 focus:ring-blue-500/5 outline-none hover:bg-white/[0.06]"
+                  placeholder={`Send a message to ${activeChannel ? `#${activeChannel.name}` : activeDM?.name}...`}
+                  className={`w-full bg-slate-50 border border-slate-200 focus:border-${activeChannel ? 'indigo' : 'blue'}-500/40 rounded-[1.25rem] px-6 py-4 pr-16 text-sm text-slate-800 placeholder:text-slate-400 transition-all focus:ring-8 focus:ring-${activeChannel ? 'indigo' : 'blue'}-500/5 outline-none hover:bg-slate-100/50 font-medium`}
                 />
                 <button
                   type="submit"
                   disabled={!chatInput.trim()}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white transition-all shadow-lg shadow-blue-600/20 active:scale-90 disabled:opacity-30 disabled:shadow-none"
+                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 w-11 h-11 rounded-[1rem] ${activeChannel ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-blue-600 hover:bg-blue-700'} text-white transition-all shadow-lg shadow-indigo-600/20 active:scale-95 disabled:opacity-30 disabled:shadow-none flex items-center justify-center`}
                 >
-                  <Send className="w-4 h-4" />
+                  <Send className="w-5 h-5" />
                 </button>
               </div>
             </form>
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-slate-500 space-y-4">
-            <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-indigo-600/10 to-purple-600/5 border border-indigo-500/10 flex items-center justify-center">
-              <MessageSquare className="w-9 h-9 text-indigo-400/30" />
+          <div className="flex-1 flex flex-col items-center justify-center bg-slate-50/50">
+            <div className="w-24 h-24 rounded-[3rem] bg-white border border-slate-100 flex items-center justify-center mb-8 shadow-xl shadow-slate-200/50 group">
+              <MessageSquare className="w-10 h-10 text-slate-200 group-hover:text-indigo-600 transition-colors duration-500" />
             </div>
-            <div className="text-center">
-              <p className="text-sm font-bold text-slate-400">Select a channel</p>
-              <p className="text-xs text-slate-600 mt-1">Choose a channel from the sidebar to start chatting</p>
+            <div className="text-center px-10">
+              <p className="text-xl font-black text-slate-800 tracking-tight">Transmission Required</p>
+              <p className="text-sm text-slate-400 mt-2 font-medium max-w-xs">Select a channel or a team member from the sidebar to begin communicating.</p>
             </div>
           </div>
         )}

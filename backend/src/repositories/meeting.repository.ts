@@ -55,7 +55,7 @@ export async function logMeetingAction(data: {
   return query.insert({
     actor_id: data.user_id,
     action: data.action_type,
-    // Add description to metadata since the audit_logs table (004) doesn't have a separate description column
+    meeting_id: data.meeting_id,
     metadata: {
       ...data.metadata,
       meeting_id: data.meeting_id,
@@ -75,29 +75,63 @@ export async function findMeetingById(id: string) {
     .select(
       'meetings.*',
       'plans.session_time_limit_mins',
+      'plans.max_breakout_rooms',
       'plans.name as plan_name'
     )
     .first();
 }
 
 /**
- * Lists all meetings for a specific tenant.
+ * Lists meetings for a specific tenant with pagination.
  */
-export async function listMeetingsByTenant(tenant_id: number) {
-  return db('meetings')
-    .where({ tenant_id: tenant_id })
-    .orderBy('created_at', 'desc');
+export async function listMeetingsByTenant(tenant_id: number, page: number = 1, limit: number = 10) {
+  const offset = (page - 1) * limit;
+
+  const meetingsQuery = db('meetings')
+    .where({ tenant_id })
+    .orderBy('created_at', 'desc')
+    .limit(limit)
+    .offset(offset);
+
+  const countQuery = db('meetings')
+    .where({ tenant_id })
+    .count('id as total')
+    .first();
+
+  const [meetings, countData] = await Promise.all([meetingsQuery, countQuery]);
+
+  return {
+    meetings,
+    total: parseInt(countData?.total as string) || 0
+  };
 }
 
 /**
- * Lists all meetings where a specific user is a participant.
+ * Lists meetings where a specific user is a participant with pagination.
  */
-export async function listMeetingsByUser(user_id: number) {
-  return db('meetings')
+export async function listMeetingsByUser(user_id: number, page: number = 1, limit: number = 10) {
+  const offset = (page - 1) * limit;
+
+  const meetingsQuery = db('meetings')
     .join('participants', 'meetings.id', 'participants.meeting_id')
     .where('participants.user_id', user_id)
     .select('meetings.*')
-    .orderBy('meetings.created_at', 'desc');
+    .orderBy('meetings.created_at', 'desc')
+    .limit(limit)
+    .offset(offset);
+
+  const countQuery = db('meetings')
+    .join('participants', 'meetings.id', 'participants.meeting_id')
+    .where('participants.user_id', user_id)
+    .count('meetings.id as total')
+    .first();
+
+  const [meetings, countData] = await Promise.all([meetingsQuery, countQuery]);
+
+  return {
+    meetings,
+    total: parseInt(countData?.total as string) || 0
+  };
 }
 
 /**
@@ -105,8 +139,10 @@ export async function listMeetingsByUser(user_id: number) {
  */
 export async function getMeetingParticipants(meeting_id: string) {
   return db('participants')
-    .where({ meeting_id: meeting_id })
-    .orderBy('role', 'asc');
+    .leftJoin('users', 'participants.user_id', 'users.id')
+    .where({ 'participants.meeting_id': meeting_id })
+    .select('participants.*', 'users.avatar_url')
+    .orderBy('participants.role', 'asc');
 }
 
 /**
@@ -199,4 +235,50 @@ export async function updateRecording(id: string, data: any) {
     ...data,
     updated_at: db.fn.now()
   });
+}
+
+/**
+ * Searches for meetings within a tenant by title or description.
+ * When userId is provided, only returns meetings the user participated in.
+ */
+export async function searchMeetings(tenant_id: number, query: string, userId?: number) {
+  const baseQuery = db('meetings')
+    .where('meetings.tenant_id', tenant_id)
+    .andWhere(function() {
+      this.where('meetings.title', 'ilike', `%${query}%`)
+          .orWhere('meetings.description', 'ilike', `%${query}%`);
+    });
+
+  if (userId) {
+    baseQuery
+      .join('participants', 'meetings.id', 'participants.meeting_id')
+      .where('participants.user_id', userId);
+  }
+
+  return baseQuery
+    .select('meetings.*')
+    .orderBy('meetings.created_at', 'desc')
+    .limit(10);
+}
+
+/**
+ * Searches for recordings within a tenant by associated meeting title.
+ * When userId is provided, only returns recordings from meetings the user participated in.
+ */
+export async function searchRecordings(tenant_id: number, query: string, userId?: number) {
+  const baseQuery = db('recordings')
+    .join('meetings', 'recordings.meeting_id', 'meetings.id')
+    .where('meetings.tenant_id', tenant_id)
+    .andWhere('meetings.title', 'ilike', `%${query}%`);
+
+  if (userId) {
+    baseQuery
+      .join('participants', 'meetings.id', 'participants.meeting_id')
+      .where('participants.user_id', userId);
+  }
+
+  return baseQuery
+    .select('recordings.*', 'meetings.title as meeting_title')
+    .orderBy('recordings.created_at', 'desc')
+    .limit(10);
 }

@@ -1,5 +1,5 @@
 import knex from 'knex';
-import { env } from './env.js';
+import { env } from './env';
 
 const config = {
   client: 'pg',

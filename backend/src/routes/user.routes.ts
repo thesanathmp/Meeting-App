@@ -13,7 +13,7 @@ const router = Router();
  */
 
 router.use(authenticate);
-router.use(authorize(['tenant_admin', 'superadmin']));
+
 
 /**
  * @openapi
@@ -24,6 +24,19 @@ router.use(authorize(['tenant_admin', 'superadmin']));
  *     tags: [Users]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *         description: The page number to retrieve.
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 10
+ *         description: The number of items per page.
  *     responses:
  *       200:
  *         description: List of organization members retrieved successfully
@@ -35,11 +48,97 @@ router.use(authorize(['tenant_admin', 'superadmin']));
  *                 - type: object
  *                   properties:
  *                     data:
- *                       type: array
- *                       items:
- *                         $ref: '#/components/schemas/User'
+ *                       type: object
+ *                       properties:
+ *                         members:
+ *                           type: array
+ *                           items:
+ *                             $ref: '#/components/schemas/User'
+ *                         total:
+ *                           type: integer
+ *                         page:
+ *                           type: integer
+ *                         limit:
+ *                           type: integer
  */
-router.get('/', userController.listMembers);
+router.get('/', authorize(['tenant_admin', 'superadmin', 'host', 'member']), userController.listMembers);
+
+import multer from 'multer';
+const upload = multer({ storage: multer.memoryStorage() });
+
+/**
+ * @openapi
+ * /users/me/profile:
+ *   patch:
+ *     summary: Update current user's profile
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name: { type: string }
+ *     responses:
+ *       200:
+ *         description: Profile updated
+ */
+router.patch('/me/profile', userController.updateMyProfile);
+
+/**
+ * @openapi
+ * /users/me/password:
+ *   patch:
+ *     summary: Change current user's password
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [current_password, new_password]
+ *             properties:
+ *               current_password: { type: string }
+ *               new_password: { type: string }
+ *     responses:
+ *       200:
+ *         description: Password updated
+ */
+router.patch('/me/password', userController.changeMyPassword);
+
+/**
+ * @openapi
+ * /users/me/avatar:
+ *   post:
+ *     summary: Upload a new profile picture
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               avatar:
+ *                 type: string
+ *                 format: binary
+ *     responses:
+ *       200:
+ *         description: Avatar uploaded
+ */
+router.post('/me/avatar', upload.single('avatar'), userController.updateMyAvatar);
+
+// Administrative operations below this line require tenant_admin or superadmin
+router.use(authorize(['tenant_admin', 'superadmin']));
+
 
 /**
  * @openapi

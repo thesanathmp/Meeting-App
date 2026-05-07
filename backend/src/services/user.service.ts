@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import * as userRepository from '../repositories/user.repository.js';
 import * as tenantRepository from '../repositories/tenant.repository.js';
+import * as notificationService from './notification.service.js';
 
 const SALT_ROUNDS = 10;
 
@@ -29,20 +30,29 @@ export async function createTenantUser(tenant_id: number, data: any) {
 
   const password_hash = await bcrypt.hash(password, SALT_ROUNDS);
 
-  return userRepository.createUser({
+  const user = await userRepository.createUser({
     email,
     password_hash,
     name,
     tenant_id,
     role,
   });
+
+  // Notify the new user with a welcome message
+  notificationService.notify(user.id, tenant_id, {
+    title: `Welcome to ${tenant.name}!`,
+    body: 'Your workspace account has been created. You can now join meetings and collaborate with your team.',
+    data: { event_type: 'member_added', tenant_name: tenant.name },
+  }).catch(err => console.warn('Failed to send welcome notification:', err));
+
+  return user;
 }
 
 /**
- * Lists all users belonging to a tenant.
+ * Lists users belonging to a tenant with pagination.
  */
-export async function getTenantUsers(tenant_id: number) {
-  return userRepository.listUsersByTenant(tenant_id);
+export async function getTenantUsers(tenant_id: number, page?: number, limit?: number) {
+  return userRepository.listUsersByTenant(tenant_id, page, limit);
 }
 
 /**
@@ -83,4 +93,49 @@ export async function deleteTenantUser(tenant_id: number, user_id: number, reque
   }
 
   return userRepository.deleteUser(user_id, tenant_id);
+}
+
+/**
+ * Updates the profile of the currently authenticated user.
+ */
+export async function updateMyProfile(tenant_id: number, user_id: number, data: { name?: string; avatar_url?: string }) {
+  const existingUser = await userRepository.findUserById(user_id, tenant_id);
+  if (!existingUser) {
+    throw new Error('User not found');
+  }
+
+  const updateData: any = {};
+  if (data.name !== undefined) updateData.name = data.name;
+  if (data.avatar_url !== undefined) updateData.avatar_url = data.avatar_url;
+
+  if (Object.keys(updateData).length === 0) return existingUser;
+
+  return userRepository.updateUser(user_id, tenant_id, updateData);
+}
+
+/**
+ * securely changes the password for the currently authenticated user.
+ */
+export async function changeMyPassword(tenant_id: number, user_id: number, current_password: string, new_password: string) {
+  if (!current_password || !new_password) {
+    throw new Error('Current and new passwords are required');
+  }
+
+  const existingUser = await userRepository.findUserById(user_id, tenant_id);
+  if (!existingUser) {
+    throw new Error('User not found');
+  }
+
+  // Use full user record to get password_hash (findUserById might omit it)
+  // userRepository.findUserById usually omits password_hash for safety. We need a way to get it.
+  const fullUser = await userRepository.findUserByEmail(existingUser.email);
+  if (!fullUser) throw new Error('User not found');
+
+  const isMatch = await bcrypt.compare(current_password, fullUser.password_hash);
+  if (!isMatch) {
+    throw new Error('Incorrect current password');
+  }
+
+  const password_hash = await bcrypt.hash(new_password, SALT_ROUNDS);
+  return userRepository.updateUser(user_id, tenant_id, { password_hash });
 }

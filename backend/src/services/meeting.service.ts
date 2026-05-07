@@ -5,6 +5,7 @@ import * as tenantRepo from '../repositories/tenant.repository.js';
 import * as userRepo from '../repositories/user.repository.js';
 import * as guestInviteRepo from '../repositories/guest_invite.repository.js';
 import { generateRtcToken } from '../shared/utils/agora.utils.js';
+import * as notificationService from './notification.service.js';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { env } from '../core/env.js';
@@ -129,13 +130,25 @@ export async function createMeeting(data: any, creator: any) {
     const agoraToken = generateRtcToken(meeting.id, creator.id, 'host');
 
     // Audit Log the creation
+    const formatLogDate = (d: Date) => `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    
     await meetingRepo.logMeetingAction({
       user_id: creator.id,
       meeting_id: meeting.id,
       action_type: 'MEETING_SCHEDULED',
-      description: `Meeting "${title}" scheduled for ${start.toISOString()} to ${end.toISOString()}`,
+      description: `Meeting "${title}" scheduled for ${formatLogDate(start)} to ${formatLogDate(end)}`,
       metadata: { durationMins: Math.round(durationMins) }
     }, trx);
+
+    // Notify all invited participants (excluding the creator)
+    const allInvitedIds = Array.from(new Set([...co_host_ids, ...participant_ids])).filter((id: number) => id !== creator.id);
+    if (allInvitedIds.length > 0) {
+      notificationService.notifyMany(allInvitedIds, creator.tenant_id, {
+        title: `New meeting: ${title}`,
+        body: `Scheduled for ${start.toLocaleDateString()} at ${start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+        data: { event_type: 'meeting_scheduled', meeting_id: meeting.id, meeting_title: title },
+      }).catch(err => console.warn('Failed to send meeting notifications:', err));
+    }
 
     return {
       meeting,
@@ -165,8 +178,9 @@ export async function getMeetingDetails(id: string) {
   const meeting = await meetingRepo.findMeetingById(id);
   if (!meeting) throw new Error('Meeting not found');
   
+  const tenant = await tenantRepo.getTenantWithPlan(meeting.tenant_id);
   const participants = await meetingRepo.getMeetingParticipants(id);
-  return { ...meeting, participants };
+  return { ...meeting, participants, plan: tenant };
 }
 
 /**
@@ -195,74 +209,129 @@ export async function deleteMeeting(id: string, tenantId: number) {
  * Securely joins a participant to a meeting.
  * Validates assignment and ensures the session is started by the host.
  */
-export async function joinMeeting(meetingId: string, user: any) {
-  const meeting = await meetingRepo.findMeetingById(meetingId);
-  if (!meeting) throw new Error('Meeting not found');
+export async function joinMeeting(meetingId: string, user: any, roomId?: string) {
+  return await db.transaction(async (trx) => {
+    const meeting = await meetingRepo.findMeetingById(meetingId, trx);
+    if (!meeting) throw new Error('Meeting not found');
 
-  // 1. Verify organization access
-  if (meeting.tenant_id !== user.tenant_id) {
-    throw new Error('This meeting belongs to another organization.');
-  }
+    // 1. Verify organization access
+    if (meeting.tenant_id !== user.tenant_id) {
+      throw new Error('This meeting belongs to another organization.');
+    }
 
-  // 2. Check if user is already a participant
-  let participant = await meetingRepo.findParticipant(meetingId, user.id);
-  
-  if (!participant) {
-    // Auto-register member of the same organization
-    participant = await meetingRepo.addParticipant({
-      meeting_id: meeting.id,
-      user_id: user.id,
-      name: user.name,
-      email: user.email,
-      role: 'participant',
-      tenant_id: user.tenant_id
-    });
-  }
+    // 2. Check if user is already a participant
+    let participant = await meetingRepo.findParticipant(meetingId, user.id, trx);
+    
+    if (!participant) {
+      // Auto-register member of the same organization
+      participant = await meetingRepo.addParticipant({
+        meeting_id: meeting.id,
+        user_id: user.id,
+        name: user.name,
+        email: user.email,
+        role: 'participant',
+        tenant_id: user.tenant_id
+      }, trx);
+    }
 
-  // 3. Logic for starting the meeting (Host check)
-  if (participant.role === 'host') {
-    if (meeting.status === 'scheduled') {
-      const live_at = new Date();
-      await meetingRepo.updateMeetingStatus(meetingId, 'live');
-      await db('meetings').where({ id: meetingId }).update({ live_at });
+    // 3. Logic for starting the meeting (Host check)
+    if (participant.role === 'host') {
+      if (meeting.status === 'scheduled') {
+        const live_at = new Date();
+        // Use atomic update to prevent race conditions (double logging)
+        const updatedCount = await trx('meetings')
+          .where({ id: meetingId, status: 'scheduled' })
+          .update({ 
+            status: 'live', 
+            live_at: live_at,
+            updated_at: trx.fn.now() 
+          });
+
+        if (updatedCount > 0) {
+          await meetingRepo.logMeetingAction({
+            user_id: user.id,
+            meeting_id: meetingId,
+            action_type: 'MEETING_STARTED',
+            description: `Meeting started by host ${user.name}`
+          }, trx);
+          
+          // Update local meeting object for the return
+          meeting.status = 'live';
+          meeting.live_at = live_at;
+          // Notify participants that meeting is now live
+          const participants = await meetingRepo.getMeetingParticipants(meetingId, trx);
+          const participantIds = Array.from(new Set(participants
+            .filter((p: any) => p.user_id !== user.id && !p.is_guest)
+            .map((p: any) => p.user_id)));
+
+          if (participantIds.length > 0) {
+            notificationService.notifyMany(participantIds, meeting.tenant_id, {
+              title: `"${meeting.title}" is now live`,
+              body: `${user.name} has started the meeting. Join now!`,
+              data: { event_type: 'meeting_started', meeting_id: meeting.id, meeting_title: meeting.title },
+            }).catch(err => console.warn('Failed to send live notification:', err));
+          }
+        }
+      }
+    } else {
+      // Other participants cannot join until it's live
+      if (meeting.status !== 'live') {
+        throw new Error('The host has not started this meeting yet. Please wait for the host to join.');
+      }
+    }
+
+    // 3.5 Log the join event (Debounced to prevent duplicates from rapid refreshes/race conditions)
+    // We use trx to ensure the check and insert are consistent
+    const recentJoinLog = await trx('audit_logs')
+      .where({
+        meeting_id: meetingId,
+        actor_id: user.id,
+        action: 'PARTICIPANT_JOINED'
+      })
+      .where('created_at', '>', new Date(Date.now() - 5000))
+      .first();
+
+    if (!recentJoinLog) {
       await meetingRepo.logMeetingAction({
         user_id: user.id,
         meeting_id: meetingId,
-        action_type: 'MEETING_STARTED',
-        description: `Meeting started by host ${user.name}`
-      });
-      // Update local meeting object for the return
-      meeting.status = 'live';
-      meeting.live_at = live_at;
+        action_type: 'PARTICIPANT_JOINED',
+        description: `${user.name} joined the meeting.`
+      }, trx);
     }
-  } else {
-    // Other participants cannot join until it's live
-    if (meeting.status !== 'live') {
-      throw new Error('The host has not started this meeting yet. Please wait for the host to join.');
-    }
-  }
 
-  // 4. Generate secure token for the session
-  // Ensure we pass the required role and cast user.id to number for Agora compatibility
-  const token = generateRtcToken(meetingId, Number(user.id), participant.role as 'host' | 'co_host' | 'participant');
+    // 4. Generate secure token for the session
+    const targetChannel = roomId || meetingId;
+    const token = generateRtcToken(targetChannel, Number(user.id), participant.role as 'host' | 'co_host' | 'participant');
 
-  return {
-    meeting,
-    participant,
-    token
-  };
+    return {
+      meeting,
+      participant,
+      token
+    };
+  });
 }
 
 /**
  * Terminates a meeting session.
  */
 export async function endMeeting(meetingId: string, actorId: number = 0) {
+  const meeting = await meetingRepo.findMeetingById(meetingId);
+  if (!meeting || meeting.status === 'ended') return true;
+
   await meetingRepo.updateMeetingStatus(meetingId, 'ended');
+  
+  let description = 'Meeting ended automatically by system (grace period expired)';
+  if (actorId !== 0) {
+    const actor = await userRepo.findUserById(actorId, meeting.tenant_id);
+    description = `Meeting ended by host ${actor?.name || actorId}`;
+  }
+
   await meetingRepo.logMeetingAction({
     user_id: actorId,
     meeting_id: meetingId,
     action_type: 'MEETING_ENDED',
-    description: actorId === 0 ? 'Meeting ended automatically by system (grace period expired)' : `Meeting ended by host ${actorId}`
+    description
   });
   return true;
 }
@@ -271,13 +340,32 @@ export async function endMeeting(meetingId: string, actorId: number = 0) {
  * Marks a participant as having left the meeting.
  */
 export async function leaveMeeting(meetingId: string, userId: number) {
+  const meeting = await meetingRepo.findMeetingById(meetingId);
+  if (!meeting) return true;
+
+  const participant = await meetingRepo.findParticipant(meetingId, userId);
+  const userName = participant?.name || userId.toString();
+
   await meetingRepo.updateParticipantStatus(meetingId, userId, { left_at: db.fn.now() });
-  await meetingRepo.logMeetingAction({
-    user_id: userId,
-    meeting_id: meetingId,
-    action_type: 'PARTICIPANT_LEFT',
-    description: `User ${userId} left the meeting session.`
-  });
+
+  // Debounce leave logs (prevent duplicates from socket disconnects/rapid refreshes)
+  const recentLeaveLog = await db('audit_logs')
+    .where({
+      meeting_id: meetingId,
+      actor_id: userId,
+      action: 'PARTICIPANT_LEFT'
+    })
+    .where('created_at', '>', new Date(Date.now() - 5000))
+    .first();
+
+  if (!recentLeaveLog) {
+    await meetingRepo.logMeetingAction({
+      user_id: userId,
+      meeting_id: meetingId,
+      action_type: 'PARTICIPANT_LEFT',
+      description: `${userName} left the meeting session.`
+    });
+  }
   return true;
 }
 
@@ -310,17 +398,24 @@ export async function promoteToCoHost(meetingId: string, requesterId: number, ta
 }
 
 /**
- * Retrieves all meetings for a specific tenant.
+ * Retrieves meetings scoped by user role with pagination.
  */
-export async function getAllMeetings(tenantId: number) {
-  return await meetingRepo.listMeetingsByTenant(tenantId);
+export async function getAllMeetings(tenantId: number, userId?: number, role?: string, page: number = 1, limit: number = 10) {
+  if (role === 'tenant_admin') {
+    return await meetingRepo.listMeetingsByTenant(tenantId, page, limit);
+  }
+  // Regular members only see meetings they are a participant of
+  if (userId) {
+    return await meetingRepo.listMeetingsByUser(userId, page, limit);
+  }
+  return await meetingRepo.listMeetingsByTenant(tenantId, page, limit);
 }
 
 /**
- * Retrieves meetings where the specific user is a participant.
+ * Retrieves meetings where the specific user is a participant with pagination.
  */
-export async function getUserMeetings(userId: number) {
-  return await meetingRepo.listMeetingsByUser(userId);
+export async function getUserMeetings(userId: number, page: number = 1, limit: number = 10) {
+  return await meetingRepo.listMeetingsByUser(userId, page, limit);
 }
 
 /**
@@ -341,6 +436,12 @@ export async function startRecording(meetingId: string, tenantId: number) {
   const meeting = await meetingRepo.findMeetingById(meetingId);
   if (!meeting || meeting.tenant_id !== tenantId) {
     throw new Error('Meeting not found or unauthorized.');
+  }
+
+  // Enforce feature gating
+  const feature = await featureRepo.getFeature(meetingId, 'recording');
+  if (!feature || !feature.is_enabled) {
+    throw new Error('Recording is not enabled for this meeting or plan tier.');
   }
 
   // Generate a mock storage path for now
@@ -366,11 +467,30 @@ export async function startRecording(meetingId: string, tenantId: number) {
  * Completes a recording session and updates metadata.
  */
 export async function stopRecording(recordingId: string, duration?: number, size?: number) {
+  // Fetch recording before updating to get meeting_id for notification
+  const recording = await db('recordings').where({ id: recordingId }).first();
+
   await meetingRepo.updateRecording(recordingId, {
     duration_seconds: duration,
     size_bytes: size,
     status: 'ready'
   });
+
+  // Notify the meeting host that the recording is ready
+  if (recording) {
+    try {
+      const meeting = await meetingRepo.findMeetingById(recording.meeting_id);
+      if (meeting) {
+        notificationService.notify(meeting.host_id, meeting.tenant_id, {
+          title: `Recording ready: ${meeting.title}`,
+          body: `Your meeting recording is now available for playback.`,
+          data: { event_type: 'recording_ready', meeting_id: meeting.id, recording_id: recordingId },
+        }).catch(() => {});
+      }
+    } catch (err) {
+      console.warn('Failed to send recording notification:', err);
+    }
+  }
 
   return true;
 }
@@ -470,3 +590,4 @@ export async function joinAsGuest(token: string, name: string) {
     token: guestJwt
   };
 }
+

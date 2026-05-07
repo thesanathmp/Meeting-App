@@ -1,5 +1,6 @@
 import type { Response, NextFunction } from 'express';
 import * as tenantRepo from '../repositories/tenant.repository.js';
+import * as auditRepo from '../repositories/audit.repository.js';
 import type { AuthenticatedRequest } from '../shared/types/auth.types.js';
 import { NotFoundError, ForbiddenError, BadRequestError } from '../shared/errors/app-error.js';
 
@@ -44,7 +45,7 @@ export async function listTenants(req: AuthenticatedRequest, res: Response, next
  */
 export async function getTenant(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const id = parseInt(req.params.id as string);
+    const id = parseInt(req.params.id);
     const tenant = await tenantRepo.getTenantById(id);
     
     if (!tenant) throw new NotFoundError('Tenant not found');
@@ -71,10 +72,10 @@ export async function createTenant(req: AuthenticatedRequest, res: Response, nex
 
     const tenant = await tenantRepo.createTenant({ name, slug, plan_id, region });
 
-    res.status(201).json({
-      success: true,
-      message: 'Tenant created successfully',
-      data: tenant
+    await auditRepo.logAction({
+      actor_id: req.user?.id,
+      action: auditRepo.AuditActions.TENANT_CREATED,
+      metadata: { tenant_id: tenant.id, name: tenant.name, slug: tenant.slug }
     });
   } catch (error) {
     next(error);
@@ -86,7 +87,7 @@ export async function createTenant(req: AuthenticatedRequest, res: Response, nex
  */
 export async function updateTenant(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const id = parseInt(req.params.id as string);
+    const id = parseInt(req.params.id);
     const tenant = await tenantRepo.updateTenant(id, req.body);
 
     if (!tenant) throw new NotFoundError('Tenant not found');
@@ -106,12 +107,43 @@ export async function updateTenant(req: AuthenticatedRequest, res: Response, nex
  */
 export async function deleteTenant(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const id = parseInt(req.params.id as string);
+    const id = parseInt(req.params.id);
+    const tenant = await tenantRepo.getTenantById(id);
     await tenantRepo.deleteTenant(id);
+
+    await auditRepo.logAction({
+      actor_id: req.user?.id,
+      action: auditRepo.AuditActions.TENANT_DELETED,
+      metadata: { tenant_id: id, name: tenant?.name }
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Handles organization plan upgrades for the Tenant Admin.
+ */
+export async function upgradePlan(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const tenantId = req.user?.tenant_id;
+    const { plan_id } = req.body;
+
+    if (!tenantId) throw new ForbiddenError('Administrative access required.');
+    if (!plan_id) throw new BadRequestError('Target plan must be specified.');
+
+    const updated = await tenantRepo.updateTenant(tenantId, { plan_id });
+
+    await auditRepo.logAction({
+      actor_id: req.user?.id,
+      action: auditRepo.AuditActions.TENANT_UPDATED,
+      metadata: { tenant_id: tenantId, action: 'plan_upgrade', new_plan_id: plan_id }
+    });
 
     res.status(200).json({
       success: true,
-      message: 'Tenant deleted successfully'
+      message: 'Subscription plan updated successfully',
+      data: updated
     });
   } catch (error) {
     next(error);

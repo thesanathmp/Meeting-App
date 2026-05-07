@@ -17,6 +17,10 @@ import annotationRoutes from '../routes/annotation.routes.js';
 import featureRoutes from '../routes/feature.routes.js';
 import messagingRoutes from '../routes/messaging.routes.js';
 import tenantRoutes from '../routes/tenant.routes.js';
+import notificationRoutes from '../routes/notification.routes.js';
+import retentionRoutes from '../routes/retention.routes.js';
+import analyticsRoutes from '../routes/analytics.routes.js';
+import searchRoutes from '../routes/search.routes.js';
 
 const app = express();
 
@@ -25,20 +29,20 @@ app.use(helmet());
 app.use(cors({ origin: env.CORS_ORIGIN }));
 app.use(
   morgan(env.NODE_ENV === 'development' ? 'dev' : 'combined', {
-    stream: { write: (msg: string) => logger.http(msg.trim()) },
+    stream: { write: (msg) => logger.http(msg.trim()) },
   })
 );
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Health check
-app.get('/health', (_req: any, res: any) => {
+app.get('/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
 // Documentation
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
-app.get('/swagger', (_req: any, res: any) => res.redirect('/api-docs'));
+app.get('/swagger', (_req, res) => res.redirect('/api-docs'));
 
 // API Routes (v1)
 app.use('/api/v1/auth', authRoutes);
@@ -51,9 +55,13 @@ app.use('/api/v1/annotations', annotationRoutes);
 app.use('/api/v1/features', featureRoutes);
 app.use('/api/v1/messaging', messagingRoutes);
 app.use('/api/v1/tenants', tenantRoutes);
+app.use('/api/v1/notifications', notificationRoutes);
+app.use('/api/v1/retention', retentionRoutes);
+app.use('/api/v1/analytics', analyticsRoutes);
+app.use('/api/v1/search', searchRoutes);
 
 // 404 handler
-app.use((_req: any, res: any) => {
+app.use((_req, res) => {
   res.status(404).json({ success: false, message: 'Route not found', statusCode: 404 });
 });
 

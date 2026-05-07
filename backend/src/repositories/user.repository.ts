@@ -37,13 +37,29 @@ export async function findUserByEmail(email: string, trx?: Knex.Transaction) {
 }
 
 /**
- * Lists all users belonging to a specific tenant.
+ * Lists users belonging to a specific tenant with pagination.
  */
-export async function listUsersByTenant(tenant_id: number) {
-  return db('users')
-    .where({ tenant_id: tenant_id })
-    .select('id', 'email', 'name', 'role', 'is_active', 'last_login_at', 'created_at', 'tenant_id')
-    .orderBy('id', 'asc');
+export async function listUsersByTenant(tenant_id: number, page: number = 1, limit: number = 10) {
+  const offset = (page - 1) * limit;
+
+  const usersQuery = db('users')
+    .where({ tenant_id })
+    .select('id', 'email', 'name', 'role', 'is_active', 'status', 'last_login_at', 'created_at', 'tenant_id')
+    .orderBy('id', 'asc')
+    .limit(limit)
+    .offset(offset);
+
+  const countQuery = db('users')
+    .where({ tenant_id })
+    .count('id as total')
+    .first();
+
+  const [users, countData] = await Promise.all([usersQuery, countQuery]);
+  
+  return {
+    users,
+    total: parseInt(countData?.total as string) || 0
+  };
 }
 
 /**
@@ -76,4 +92,32 @@ export async function findUserById(id: number, tenant_id: number) {
   return db('users')
     .where({ id, tenant_id: tenant_id })
     .first();
+}
+
+/**
+ * Searches for users within a tenant by name or email.
+ */
+export async function searchUsers(tenant_id: number, query: string) {
+  return db('users')
+    .where('tenant_id', tenant_id)
+    .andWhere(function() {
+      this.where('name', 'ilike', `%${query}%`)
+          .orWhere('email', 'ilike', `%${query}%`);
+    })
+    .select('id', 'email', 'name', 'role', 'avatar_url', 'created_at')
+    .limit(10);
+}
+
+/**
+ * Updates a user's presence status (online, offline, in_meeting).
+ */
+export async function updateUserStatus(id: number, status: string) {
+  return db('users')
+    .where({ id })
+    .update({ 
+      status, 
+      last_active_at: db.fn.now(),
+      updated_at: db.fn.now() 
+    })
+    .returning(['id', 'status', 'last_active_at']);
 }

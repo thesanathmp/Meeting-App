@@ -21,16 +21,24 @@ export async function createMember(req: AuthenticatedRequest, res: Response, nex
 }
 
 /**
- * Lists all members of the current tenant.
+ * Lists members of the current tenant with pagination.
  */
 export async function listMembers(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
     const tenant_id = req.user!.tenant_id;
-    const users = await userService.getTenantUsers(tenant_id);
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = parseInt(req.query.limit as string) || 10;
+
+    const result = await userService.getTenantUsers(tenant_id, page, limit);
 
     res.status(200).json({
       success: true,
-      data: users,
+      data: {
+        members: result.users,
+        total: result.total,
+        page,
+        limit
+      }
     });
   } catch (error) {
     next(error);
@@ -74,6 +82,76 @@ export async function deleteMember(req: AuthenticatedRequest, res: Response, nex
     res.status(200).json({
       success: true,
       message: 'User deleted successfully',
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Updates the current user's profile.
+ */
+export async function updateMyProfile(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const tenant_id = req.user!.tenant_id;
+    const userId = req.user!.id;
+
+    const user = await userService.updateMyProfile(tenant_id, userId, req.body);
+
+    res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully',
+      data: user,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Changes the current user's password.
+ */
+export async function changeMyPassword(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const tenant_id = req.user!.tenant_id;
+    const userId = req.user!.id;
+    const { current_password, new_password } = req.body;
+
+    await userService.changeMyPassword(tenant_id, userId, current_password, new_password);
+
+    res.status(200).json({
+      success: true,
+      message: 'Password changed successfully',
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+import { uploadAvatarToCloudinary } from '../shared/utils/cloudinary.js';
+
+/**
+ * Uploads an avatar and updates the user's profile.
+ */
+export async function updateMyAvatar(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const tenant_id = req.user!.tenant_id;
+    const userId = req.user!.id;
+
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No file uploaded' });
+    }
+
+    // Upload to Cloudinary
+    const avatarUrl = await uploadAvatarToCloudinary(req.file.buffer, req.file.originalname);
+
+    // Update user profile
+    const user = await userService.updateMyProfile(tenant_id, userId, { avatar_url: avatarUrl });
+
+    res.status(200).json({
+      success: true,
+      message: 'Avatar updated successfully',
+      data: user,
     });
   } catch (error) {
     next(error);

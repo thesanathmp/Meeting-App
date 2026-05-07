@@ -42,10 +42,15 @@ import AgoraRTC, {
   useRemoteUserTrack,
 } from 'agora-rtc-react';
 import Whiteboard from '@/components/Whiteboard';
+import { useMeetingSocket } from '@/hooks/useMeetingSocket';
+import { useAgoraRTC } from '@/hooks/useAgoraRTC';
 
 // Extracted Components
 import MeetingHeader from './components/MeetingHeader';
 import BottomControlBar from './components/BottomControlBar';
+import MeetingSidebar from './components/MeetingSidebar';
+import BreakoutModal from './components/BreakoutModal';
+import SecuritySettingsModal from './components/SecuritySettingsModal';
 
 export default function MeetingRoomWrapper() {
   const [isHydrated, setIsHydrated] = useState(false);
@@ -100,15 +105,12 @@ function RemoteScreenView({ userId, remoteUsers }: { userId: number, remoteUsers
 function MeetingContent({ meetingId, user, token, router }: any) {
   const [activeConnection, setActiveConnection] = useState(false);
   const [agoraToken, setAgoraToken] = useState<string | null>(null);
-  const [participantsInfo, setParticipantsInfo] = useState<any[]>([]);
   const [joinError, setJoinError] = useState('');
   
   // Media Controls
   const [isMicOn, setIsMicOn] = useState(false);
   const [isVideoOn, setIsVideoOn] = useState(false);
-  const [isScreenSharing, setIsScreenSharing] = useState(false);
   
-  // UI State
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<'participants' | 'chat'>('participants');
   const [isRecording, setIsRecording] = useState(false);
@@ -128,142 +130,38 @@ function MeetingContent({ meetingId, user, token, router }: any) {
   const [breakoutState, setBreakoutState] = useState<any[]>([]);
 
   // Chat State
-  const [messages, setMessages] = useState<any[]>([]);
   const [chatInput, setChatInput] = useState('');
-  const [meetingChannelId, setMeetingChannelId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState(false);
-  const [annotationSettings, setAnnotationSettings] = useState({ enabled: true, internalOnly: false });
 
-  // Remote screen share tracking
-  const [remotePresenterId, setRemotePresenterId] = useState<number | null>(null);
-
-  const isHost = participantsInfo.find(p => Number(p.user_id) === Number(user?.id))?.role === 'host';
-
-  // Auto-scroll chat to bottom
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
-
-  const appId = process.env.NEXT_PUBLIC_AGORA_APP_ID;
-
-  // Normalize messages from both DB history and real-time socket events
-  const normalizedMessages = useMemo(() => {
-    return messages.map((m: any) => {
-      // If it's a DB message (has sender_id and content)
-      if (m.sender_id && m.content) {
-        return {
-          user_id: m.sender_id,
-          name: getParticipantName(m.sender_id),
-          text: m.content,
-          timestamp: m.created_at
-        };
-      }
-      // If it's a socket message (already normalized)
-      return m;
-    }).sort((a: any, b: any) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-  }, [messages, participantsInfo]);
-  const socketRef = useRef<Socket | null>(null);
-
-  // 0. Fetch secure token from backend before joining
-  useEffect(() => {
-    const fetchToken = async () => {
-      try {
-        const res = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/meetings/${meetingId}/join`, {
-          method: 'POST',
-        });
-        if (!res) return;
-
-        const data = await res.json();
-        if (data.success) {
-          setAgoraToken(data.data.token);
-          setActiveConnection(true);
-          
-          // Fetch real names to map to Agora UIDs
-          authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/meetings/${meetingId}`)
-          .then(res => res ? res.json() : null)
-          .then(mdata => {
-             if(mdata?.success && mdata.data?.participants) setParticipantsInfo(mdata.data.participants);
-          }).catch(() => {});
-
-          // Fetch Meeting Channel and History
-          authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/meeting/${meetingId}`)
-          .then(res => res ? res.json() : null)
-          .then(cdata => {
-            if (cdata?.success && cdata.data?.id) {
-              setMeetingChannelId(cdata.data.id);
-              // Fetch message history
-              authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/channels/${cdata.data.id}/messages?limit=50`)
-              .then(res => res ? res.json() : null)
-              .then(hdata => {
-                if (hdata?.success && hdata.data) {
-                  setMessages(hdata.data); // Store raw messages first
-                }
-              }).catch(() => {});
-            }
-          }).catch(() => {});
-        } else {
-          setJoinError(data.message || 'Access denied to this meeting.');
-        }
-      } catch (err) {
-        setJoinError('Could not reach backend to obtain secure token.');
-      }
-    };
-    
-    if (meetingId && token) {
-      fetchToken();
-    }
-  }, [meetingId, token]);
-
-  // 0.1 Socket.io Lifecycle
-  useEffect(() => {
-    if (!activeConnection || !meetingId || !user?.id || socketRef.current) return;
-
-    // Connect Socket.io
-    const socketBaseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace('/api/v1', '');
-    const socket = io(socketBaseUrl, {
-      reconnectionAttempts: 5,
-      timeout: 10000,
-    });
-    socketRef.current = socket;
-
-    socket.emit('join-meeting', { 
-      meeting_id: meetingId, 
-      user_id: Number(user.id), 
-      name: user.name 
-    });
-
-    // Socket Events
-    socket.on('connect', () => {
-      console.log('✅ Socket connected:', socket.id);
-    });
-
-    socket.on('connect_error', (err) => {
-      console.error('❌ Socket connection error:', err);
-    });
-
-    socket.on('user-joined', (p: any) => {
-      console.log('👤 User joined:', p);
-      toast.success(`${p.name} joined the meeting`);
-      // Update participants mapping for names in real-time
-      setParticipantsInfo(prev => {
-        if (prev.find(item => Number(item.user_id) === Number(p.user_id))) return prev;
-        return [...prev, { user_id: Number(p.user_id), name: p.name, role: 'Participant' }];
-      });
-    });
-
-    socket.on('user-left', (p: any) => {
-      toast.info(`${p.name} left the meeting`);
-    });
-
-    socket.on('meeting-ended', (data: any) => {
-      toast.error(`Meeting Ended: ${data.reason}`);
-      setTimeout(() => router.push('/'), 3000);
-    });
-
-    socket.on('audio-status-changed', (data: any) => {
-      if (data.target_id === user.id || data.target_id === null) {
+  // --- Hooks Integration ---
+  
+  const { 
+    socket: socketRef, 
+    messages, 
+    setMessages, 
+    participantsInfo, 
+    setParticipantsInfo, 
+    remotePresenterId, 
+    annotationSettings,
+    normalizedMessages,
+    getParticipantName,
+    getParticipantAvatar,
+    sendMessage,
+    emitEvent,
+    meetingChannelId,
+    meetingInfo
+  } = useMeetingSocket({
+    meetingId,
+    user,
+    activeConnection,
+    onMeetingEnded: (reason) => {
+      toast.info(reason || 'Meeting has ended.');
+      setTimeout(() => router.push('/workspace/dashboard'), 3000);
+    },
+    onAudioStatusChanged: (data) => {
+      if (data.target_id === user?.id || data.target_id === null) {
         if (data.muted) {
           setIsMicOn(false);
           toast.warning('Host has muted your microphone');
@@ -272,10 +170,9 @@ function MeetingContent({ meetingId, user, token, router }: any) {
           toast.info('Host has requested you to unmute');
         }
       }
-    });
-
-    socket.on('video-status-changed', (data: any) => {
-      if (data.target_id === user.id || data.target_id === null) {
+    },
+    onVideoStatusChanged: (data) => {
+      if (data.target_id === user?.id || data.target_id === null) {
         if (data.muted) {
           setIsVideoOn(false);
           toast.warning('Host has disabled your camera');
@@ -284,233 +181,108 @@ function MeetingContent({ meetingId, user, token, router }: any) {
           toast.info('Host has requested you to turn on your camera');
         }
       }
-    });
-
-    socket.on('role-updated', (data: any) => {
-      const { userId, role } = data;
-      setParticipantsInfo(prev => prev.map(p => p.user_id === userId ? { ...p, role } : p));
-      
-      const newRoleName = role === 'co_host' ? 'Co-Host' : role;
-      if (userId === user?.id) {
+    },
+    onRoleUpdated: (data) => {
+      const newRoleName = data.role === 'co_host' ? 'Co-Host' : data.role;
+      if (data.userId === user?.id) {
         toast.success(`🎉 You have been promoted to ${newRoleName}!`);
       } else {
-        toast.info(`🛡️ ${getParticipantName(userId)} promoted to ${newRoleName}`);
+        toast.info(`🛡️ ${getParticipantName(data.userId)} promoted to ${newRoleName}`);
       }
-    });
-
-    socket.on('breakout-rooms-started', (data: any) => {
-      const myAssignment = data.assignments.find((a: any) => a.userId === user?.id);
-      if (myAssignment) {
-        toast.success(`🔀 Moving you to Breakout Room: ${myAssignment.roomTitle}`);
-        setCurrentRoomId(myAssignment.roomId);
-      }
-      fetchBreakoutState();
-    });
-
-    socket.on('feature-updated', (data: { featureKey: string, isEnabled: boolean }) => {
+    },
+    onFeatureUpdated: (data) => {
       setMeetingFeatures(prev => prev.map(f => 
         f.feature_key === data.featureKey ? { ...f, is_enabled: data.isEnabled } : f
       ));
-      
-      if (!data.isEnabled) {
-        toast.warning(`🛡️ Host has restricted: ${data.featureKey.replace('_', ' ')}`);
-      } else {
-        toast.info(`🔓 Host has enabled: ${data.featureKey.replace('_', ' ')}`);
+      if (!data.isEnabled) toast.warning(`🛡️ Host has restricted: ${data.featureKey.replace('_', ' ')}`);
+      else toast.info(`🔓 Host has enabled: ${data.featureKey.replace('_', ' ')}`);
+    },
+    onBreakoutStarted: (data) => {
+      const myAssignment = data.assignments.find((a: any) => a.user_id === user?.id);
+      if (myAssignment) {
+        toast.success(`🔀 Moving you to Breakout Room: ${myAssignment.room_title}`);
+        setCurrentRoomId(myAssignment.room_id);
       }
-    });
-
-    socket.on('annotation-settings-updated', (data: any) => {
-      setAnnotationSettings(data);
-    });
-
-    socket.on('annotation-error', (data: { message: string }) => {
-      toast.error(data.message);
-    });
-
-    socket.on('plan-limit-warning', (data: { minutesRemaining: number }) => {
-      toast.warning(`⚠️ Plan Limit: This meeting will end in ${data.minutesRemaining} minutes.`, {
-        duration: 10000,
-        position: 'top-center'
-      });
-    });
-
-    socket.on('meeting-ended', (data: { reason?: string }) => {
-      if (data.reason === 'Plan session limit reached.') {
-        toast.error('🚫 Plan Limit Reached: The meeting has been terminated because the duration limit for your plan was reached.', {
-          duration: 0, // Persistent
-          position: 'top-center'
-        });
-      } else {
-        toast.info(data.reason || 'Meeting has ended.');
-      }
-      setTimeout(() => router.push('/workspace/dashboard'), 3000);
-    });
-
-    socket.on('participant-moved', (data: any) => {
-      if (data.userId === user?.id) {
-        if (data.roomId) {
+      fetchBreakoutState();
+    },
+    onParticipantMoved: (data) => {
+      if (data.user_id === user?.id) {
+        if (data.room_id) {
           toast.info('🔀 You have been moved to a breakout room');
-          setCurrentRoomId(data.roomId);
+          setCurrentRoomId(data.room_id);
         } else {
           toast.info('🏠 Returning to main meeting room');
           setCurrentRoomId(meetingId);
         }
       }
-    });
-
-    socket.on('breakout-rooms-ended', () => {
+    },
+    onBreakoutEnded: () => {
       toast.info('🏠 Breakout rooms have ended. Returning to main meeting room.');
       setCurrentRoomId(meetingId);
-    });
-
-    socket.on('receive-chat-message', (msg: any) => {
-      setMessages(prev => [...prev, msg]);
-    });
-
-    socket.on('screen-share-started', (data: { user_id: number, name: string }) => {
-      setRemotePresenterId(data.user_id);
-      toast.info(`${data.name} is presenting their screen`);
-    });
-
-    socket.on('screen-share-stopped', (data: { user_id: number }) => {
-      setRemotePresenterId(null);
-    });
-
-    return () => {
-      if (socketRef.current) {
-        console.log('🔌 Disconnecting socket...');
-        socketRef.current.disconnect();
-        socketRef.current = null;
-      }
-    };
-  }, [activeConnection, meetingId, user, router]);
-
-  // 1. Join the Channel automatically when component mounts and token is ready
-  useJoin(
-    { 
-      appid: appId!, 
-      channel: currentRoomId, 
-      token: agoraToken, 
-      uid: Number(user?.id) 
-    }, 
-    activeConnection && !!agoraToken && !!user?.id
-  );
-
-  // 2. Setup Local Tracks corresponding to user's hardware
-  const { localMicrophoneTrack } = useLocalMicrophoneTrack(isMicOn);
-  const { localCameraTrack } = useLocalCameraTrack(isVideoOn);
-
-  // Publish mic + camera tracks (screen track is manually published/unpublished)
-  usePublish(
-    [localMicrophoneTrack, !isScreenSharing ? localCameraTrack : null].filter(Boolean), 
-    activeConnection && !!agoraToken
-  );
-
-  // 3. Screen Share - using raw SDK (useLocalScreenTrack requires a separate AgoraRTCScreenShareProvider)
-  const screenTrackRef = useRef<any>(null);
-  const [isScreenTrackReady, setIsScreenTrackReady] = useState(false);
-  const agoraClient = useRTCClient();
-
-  useEffect(() => {
-    if (!isScreenSharing) {
-      // Stop & cleanup screen track
-      if (screenTrackRef.current) {
-        agoraClient.unpublish(screenTrackRef.current).catch(() => {});
-        screenTrackRef.current.stop();
-        screenTrackRef.current.close();
-        screenTrackRef.current = null;
-      }
-      setIsScreenTrackReady(false);
-      // Notify others that screen share stopped
-      if (socketRef.current) {
-        socketRef.current.emit('stop-screen-share', { meeting_id: meetingId, user_id: Number(user?.id) });
-      }
-      return;
     }
+  });
 
-    // Start screen share
-    let cancelled = false;
-    const startScreenShare = async () => {
+  const {
+    remoteUsers,
+    localMicrophoneTrack,
+    localCameraTrack,
+    screenTrack,
+    isScreenSharing,
+    setIsScreenSharing,
+    isScreenTrackReady,
+    agoraClient
+  } = useAgoraRTC({
+    appId: process.env.NEXT_PUBLIC_AGORA_APP_ID!,
+    channel: currentRoomId,
+    token: agoraToken,
+    uid: Number(user?.id),
+    activeConnection,
+    isMicOn,
+    isVideoOn
+  });
+
+  const isHost = participantsInfo.find(p => Number(p.user_id) === Number(user?.id))?.role === 'host';
+
+  // Auto-scroll chat to bottom
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  // 0. Fetch secure token from backend before joining
+  useEffect(() => {
+    const fetchToken = async () => {
       try {
-        // Unpublish camera first to avoid dual video tracks
-        if (localCameraTrack) {
-          await agoraClient.unpublish(localCameraTrack).catch(() => {});
-        }
-
-        const track = await AgoraRTC.createScreenVideoTrack(
-          { encoderConfig: '1080p_1' },
-          'disable'
-        );
-
-        if (cancelled) {
-          if (Array.isArray(track)) { track[0].stop(); track[0].close(); }
-          else { track.stop(); track.close(); }
-          return;
-        }
-
-        const videoTrack = Array.isArray(track) ? track[0] : track;
-        screenTrackRef.current = videoTrack;
-
-        await agoraClient.publish(videoTrack);
-        setIsScreenTrackReady(true);
-
-        // Notify others that screen share started
-        if (socketRef.current) {
-          socketRef.current.emit('start-screen-share', { 
-            meeting_id: meetingId, 
-            user_id: Number(user?.id), 
-            name: user?.name 
-          });
-        }
-
-        // Listen for browser "Stop Sharing" button
-        videoTrack.on('track-ended', () => {
-          setIsScreenSharing(false);
-          toast.info('Screen share stopped');
+        const res = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/meetings/${meetingId}/join`, {
+          method: 'POST',
+          body: JSON.stringify({ room_id: currentRoomId })
         });
-      } catch (err: any) {
-        if (!cancelled) {
-          setIsScreenSharing(false);
-          // Only show error if user didn't just cancel the picker
-          if (err?.code !== 'PERMISSION_DENIED') {
-            toast.error('Screen sharing failed');
-          }
+        if (!res) return;
+
+        const data = await res.json();
+        if (data.success) {
+          setAgoraToken(data.data.token);
+          setActiveConnection(true);
+        } else {
+          setJoinError(data.message || 'Access denied to this meeting.');
         }
+      } catch (err) {
+        setJoinError('Could not reach backend to obtain secure token.');
       }
     };
-
-    startScreenShare();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isScreenSharing]);
-
-  // Re-publish camera when screen share stops
-  useEffect(() => {
-    if (!isScreenSharing && localCameraTrack && activeConnection && agoraToken) {
-      agoraClient.publish(localCameraTrack).catch(() => {});
+    
+    if (meetingId && token && currentRoomId) {
+      fetchToken();
     }
-  }, [isScreenSharing, localCameraTrack, activeConnection, agoraToken]);
+  }, [meetingId, token, currentRoomId]);
 
-  // 4. Track all other remote users in the call
-  const remoteUsers = useRemoteUsers();
   const [volumeLevels, setVolumeLevels] = useState<any[]>([]);
 
   useEffect(() => {
     if (!agoraClient || !activeConnection) return;
-    
-    // Enable volume indicators (interval: 200ms)
     agoraClient.enableAudioVolumeIndicator();
-    
-    const onVolumeIndicator = (volumes: any[]) => {
-      setVolumeLevels(volumes);
-    };
-    
+    const onVolumeIndicator = (volumes: any[]) => setVolumeLevels(volumes);
     agoraClient.on('volume-indicator', onVolumeIndicator);
-    return () => {
-      agoraClient.off('volume-indicator', onVolumeIndicator);
-    };
+    return () => agoraClient.off('volume-indicator', onVolumeIndicator);
   }, [agoraClient, activeConnection]);
 
   const getVolumeLevel = (uid: string | number) => {
@@ -531,11 +303,6 @@ function MeetingContent({ meetingId, user, token, router }: any) {
     }
     setActiveConnection(false);
     router.push('/');
-  };
-
-  const getParticipantName = (uid: string | number) => {
-    const p = participantsInfo.find((p: any) => Number(p.user_id) === Number(uid));
-    return p ? p.name : `User ${uid}`;
   };
 
   const getParticipantRole = (uid: string | number) => {
@@ -711,26 +478,26 @@ function MeetingContent({ meetingId, user, token, router }: any) {
   };
 
   const handleMuteAll = () => {
-    if (!socketRef.current) return;
-    socketRef.current.emit('mute-all', { meeting_id: meetingId, actor_id: user?.id, muted: true });
+    if (!socketRef) return;
+    socketRef.emit('mute-all', { meeting_id: meetingId, actor_id: user?.id, muted: true });
     toast.info('Muting all participants...');
   };
 
   const handleUnmuteAll = () => {
-    if (!socketRef.current) return;
-    socketRef.current.emit('mute-all', { meeting_id: meetingId, actor_id: user?.id, muted: false });
+    if (!socketRef) return;
+    socketRef.emit('mute-all', { meeting_id: meetingId, actor_id: user?.id, muted: false });
     toast.info('Requesting all participants to unmute...');
   };
 
   const handleToggleParticipantAudio = (targetId: number | string, forceMute: boolean) => {
-    if (!socketRef.current) return;
-    socketRef.current.emit('toggle-audio', { meeting_id: meetingId, actor_id: user?.id, target_id: targetId, muted: forceMute });
+    if (!socketRef) return;
+    socketRef.emit('toggle-audio', { meeting_id: meetingId, actor_id: user?.id, target_id: targetId, muted: forceMute });
     toast.info(forceMute ? `Muting participant...` : `Requesting unmute...`);
   };
 
   const handleToggleParticipantVideo = (targetId: number | string, forceMute: boolean) => {
-    if (!socketRef.current) return;
-    socketRef.current.emit('toggle-video', { meeting_id: meetingId, actor_id: user?.id, target_id: targetId, muted: forceMute });
+    if (!socketRef) return;
+    socketRef.emit('toggle-video', { meeting_id: meetingId, actor_id: user?.id, target_id: targetId, muted: forceMute });
     toast.info(forceMute ? `Disabling participant video...` : `Requesting video on...`);
   };
 
@@ -755,7 +522,7 @@ function MeetingContent({ meetingId, user, token, router }: any) {
 
   const handleUpdateAnnotationSettings = (updates: Partial<{ enabled: boolean, internalOnly: boolean }>) => {
     const newSettings = { ...annotationSettings, ...updates };
-    socketRef.current?.emit('update-annotation-settings', {
+    socketRef?.emit('update-annotation-settings', {
       meeting_id: meetingId,
       user_id: Number(user?.id),
       ...newSettings
@@ -775,8 +542,8 @@ function MeetingContent({ meetingId, user, token, router }: any) {
         setMeetingFeatures(prev => prev.map(f => f.feature_key === featureKey ? { ...f, is_enabled: isEnabled } : f));
         toast.success(`Feature ${featureKey.replace('_', ' ')} updated`);
         
-        if (socketRef.current) {
-          socketRef.current.emit('feature-updated', { 
+        if (socketRef) {
+          socketRef.emit('feature-updated', { 
             meeting_id: meetingId,
             featureKey, 
             isEnabled 
@@ -823,34 +590,11 @@ function MeetingContent({ meetingId, user, token, router }: any) {
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chatInput.trim() || !socketRef.current) return;
+    if (!chatInput.trim() || !socketRef) return;
 
     const text = chatInput;
     setChatInput('');
-
-    // 1. Save to DB for persistence
-    if (meetingChannelId) {
-      try {
-        await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/messages`, {
-          method: 'POST',
-          body: JSON.stringify({
-            channel_id: meetingChannelId,
-            content: text,
-            type: 'text'
-          })
-        });
-      } catch (err) {
-        console.error('Failed to save message to history:', err);
-      }
-    }
-
-    // 2. Emit via socket for real-time delivery
-    socketRef.current.emit('send-chat-message', {
-      meeting_id: meetingId,
-      user_id: user?.id,
-      name: user?.name,
-      text: text
-    });
+    sendMessage(text);
   };
 
   // Render loading or error states before attempting WebRTC mount
@@ -908,7 +652,7 @@ function MeetingContent({ meetingId, user, token, router }: any) {
               {isScreenTrackReady ? (
                 /* I am the presenter — show my screen track */
                 <LocalVideoTrack
-                  track={screenTrackRef.current}
+                  track={screenTrack}
                   play={true}
                   style={{ width: '100%', height: '100%', objectFit: 'contain' }}
                 />
@@ -939,8 +683,12 @@ function MeetingContent({ meetingId, user, token, router }: any) {
                 <div key={remoteUser.uid} className={`relative w-24 h-16 sm:w-40 sm:h-28 rounded-xl sm:rounded-2xl overflow-hidden bg-slate-900 border transition-all duration-300 flex items-center justify-center shrink-0 ${isSpeaking(remoteUser.uid) ? 'border-blue-500 ring-2 ring-blue-500/50 shadow-[0_0_20px_rgba(37,99,235,0.4)]' : 'border-white/10 shadow-2xl'}`}>
                   <RemoteUser user={remoteUser} className={`w-full h-full object-cover ${!remoteUser.hasVideo ? 'hidden' : ''}`} />
                   {!remoteUser.hasVideo && (
-                    <div className={`w-8 h-8 sm:w-12 sm:h-12 rounded-full border-2 flex items-center justify-center text-sm sm:text-lg font-bold transition-all ${isSpeaking(remoteUser.uid) ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-700 border-slate-600 text-slate-400'}`}>
-                      {getParticipantName(remoteUser.uid).charAt(0)}
+                    <div className={`w-8 h-8 sm:w-12 sm:h-12 rounded-full border-2 flex items-center justify-center overflow-hidden font-bold transition-all ${isSpeaking(remoteUser.uid) ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-700 border-slate-600 text-slate-400'}`}>
+                      {getParticipantAvatar(remoteUser.uid) ? (
+                        <img src={getParticipantAvatar(remoteUser.uid)} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="text-sm sm:text-lg">{getParticipantName(remoteUser.uid).charAt(0)}</span>
+                      )}
                     </div>
                   )}
                   <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1 z-20">
@@ -968,8 +716,12 @@ function MeetingContent({ meetingId, user, token, router }: any) {
               />
               {!isVideoOn && (
                 <div className="absolute inset-0 flex items-center justify-center bg-slate-900">
-                  <div className="w-14 h-14 rounded-full bg-slate-800 border-2 border-slate-700 flex items-center justify-center text-xl text-slate-500 font-bold">
-                    {user?.name?.charAt(0) || 'Y'}
+                  <div className="w-14 h-14 rounded-full bg-slate-800 border-2 border-slate-700 flex items-center justify-center overflow-hidden font-bold">
+                    {user?.avatar_url ? (
+                      <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-xl text-slate-500">{user?.name?.charAt(0) || 'Y'}</span>
+                    )}
                   </div>
                 </div>
               )}
@@ -1000,8 +752,12 @@ function MeetingContent({ meetingId, user, token, router }: any) {
               />
               
               {!isVideoOn && (
-                <div className="w-20 h-20 sm:w-32 sm:h-32 rounded-full bg-slate-800 border-2 sm:border-4 border-slate-700 flex items-center justify-center text-2xl sm:text-4xl text-slate-500 font-bold z-0">
-                  {user?.name?.charAt(0) || 'Y'}
+                <div className="w-20 h-20 sm:w-32 sm:h-32 rounded-full bg-slate-800 border-2 sm:border-4 border-slate-700 flex items-center justify-center overflow-hidden font-bold z-0">
+                  {user?.avatar_url ? (
+                    <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-2xl sm:text-4xl text-slate-500">{user?.name?.charAt(0) || 'Y'}</span>
+                  )}
                 </div>
               )}
 
@@ -1021,8 +777,12 @@ function MeetingContent({ meetingId, user, token, router }: any) {
                 <RemoteUser user={remoteUser} className={`w-full h-full object-cover rounded-2xl sm:rounded-3xl ${!remoteUser.hasVideo ? 'hidden' : ''}`} />
                 
                 {!remoteUser.hasVideo && (
-                  <div className={`w-20 h-20 sm:w-32 sm:h-32 rounded-full border-2 sm:border-4 flex items-center justify-center text-2xl sm:text-4xl font-bold z-0 transition-all ${isSpeaking(remoteUser.uid) ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-700 border-slate-600 text-slate-400'}`}>
-                    {getParticipantName(remoteUser.uid).charAt(0)}
+                  <div className={`w-20 h-20 sm:w-32 sm:h-32 rounded-full border-2 sm:border-4 flex items-center justify-center overflow-hidden font-bold z-0 transition-all ${isSpeaking(remoteUser.uid) ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-700 border-slate-600 text-slate-400'}`}>
+                    {getParticipantAvatar(remoteUser.uid) ? (
+                      <img src={getParticipantAvatar(remoteUser.uid)} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-2xl sm:text-4xl">{getParticipantName(remoteUser.uid).charAt(0)}</span>
+                    )}
                   </div>
                 )}
                 <div className="absolute bottom-3 left-3 sm:bottom-6 sm:left-6 flex items-center gap-2 z-20">
@@ -1055,382 +815,61 @@ function MeetingContent({ meetingId, user, token, router }: any) {
 
       </main>
 
-      {/* Right Sidebar */}
-      {isSidebarOpen && (
-        <aside className="absolute right-0 h-full w-[100vw] sm:w-80 sm:relative sm:h-auto border-l border-white/10 bg-[#050505]/95 sm:bg-white/[0.02] backdrop-blur-3xl flex flex-col shadow-[-10px_0_40px_rgba(0,0,0,0.3)] z-40 sm:z-30 transition-all">
-          <div className="p-6 border-b border-white/5 flex items-center justify-between">
-            <h2 className="font-bold text-white tracking-tight">{activeTab === 'participants' ? 'Participants' : 'In-Call Messages'}</h2>
-            <div className="flex items-center gap-2">
-              {activeTab === 'participants' && getParticipantRole(user?.id) === 'Host' && (
-                <div className="flex gap-2">
-                  <button 
-                    onClick={handleUnmuteAll}
-                    className="text-[10px] font-bold text-green-500 hover:text-green-400 bg-green-500/10 px-2 py-1 rounded-lg transition-all border border-green-500/10 hover:bg-green-500 hover:text-white"
-                  >
-                    Unmute All
-                  </button>
-                  <button 
-                    onClick={handleMuteAll}
-                    className="text-[10px] font-bold text-red-500 hover:text-red-400 bg-red-500/10 px-2 py-1 rounded-lg transition-all border border-red-500/10 hover:bg-red-500 hover:text-white"
-                  >
-                    Mute All
-                  </button>
-                </div>
-              )}
-              <button onClick={() => setIsSidebarOpen(false)} className="text-slate-500 hover:text-white">✕</button>
-            </div>
-          </div>
+      <MeetingSidebar
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        user={user}
+        participantsInfo={participantsInfo}
+        remoteUsers={remoteUsers}
+        normalizedMessages={normalizedMessages}
+        chatInput={chatInput}
+        setChatInput={setChatInput}
+        isFeatureEnabled={isFeatureEnabled}
+        onSendMessage={handleSendMessage}
+        onMuteAll={handleMuteAll}
+        onUnmuteAll={handleUnmuteAll}
+        onPromote={handlePromote}
+        onToggleAudio={handleToggleParticipantAudio}
+        onToggleVideo={handleToggleParticipantVideo}
+        onMoveParticipant={handleMoveParticipant}
+        onAssignLead={handleAssignLead}
+        onGenerateGuestLink={handleGenerateGuestLink}
+        getParticipantRole={getParticipantRole}
+        isParticipantGuest={isParticipantGuest}
+        breakoutState={breakoutState}
+        meetingId={meetingId}
+        messagesEndRef={messagesEndRef}
+        isMicOn={isMicOn}
+      />
 
-          <div className="flex-1 p-6 overflow-y-auto">
-            {activeTab === 'participants' ? (
-              <div className="space-y-4">
-                 <div className="flex items-center gap-3">
-                   <div className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center text-sm font-bold text-white border border-blue-500/30">
-                     {user?.name?.charAt(0) || 'Y'}
-                   </div>
-                   <div className="flex-1">
-                     <p className="text-sm font-medium text-white">{user?.name || 'You'} (Self)</p>
-                     <p className="text-xs text-blue-400 font-bold">{getParticipantRole(user?.id)}</p>
-                   </div>
-                   {isMicOn ? <Mic className="w-4 h-4 text-slate-500" /> : <MicOff className="w-4 h-4 text-red-500" />}
-                 </div>
-                 
-                 {remoteUsers.map((rUser) => {
-                    const rRole = getParticipantRole(rUser.uid);
-                    const isSelfHost = getParticipantRole(user?.id) === 'Host';
+      <BreakoutModal
+        isOpen={isBreakoutModalOpen}
+        onClose={() => setIsBreakoutModalOpen(false)}
+        breakoutState={breakoutState}
+        roomCount={roomCount}
+        setRoomCount={setRoomCount}
+        isBreakoutLoading={isBreakoutLoading}
+        onRandomSplit={handleRandomSplit}
+        onCloseRooms={handleCloseRooms}
+        maxBreakoutRooms={meetingInfo?.plan?.max_breakout_rooms || 10}
+      />
 
-                    return (
-                      <div key={rUser.uid} className="flex items-center gap-3 group/member">
-                        <div className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center text-sm font-bold text-slate-400 border border-white/5">
-                          {getParticipantName(rUser.uid).charAt(0)}
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-sm font-medium text-white">{getParticipantName(rUser.uid)}</p>
-                          <p className="text-xs text-slate-400">{rRole}</p>
-                        </div>
-                        
-                        <div className="flex items-center gap-2 opacity-0 group-hover/member:opacity-100 transition-opacity">
-                          {isSelfHost && breakoutState.length > 0 && (
-                            <div className="relative group/rooms">
-                              <button className="p-1.5 rounded-lg bg-indigo-600/20 text-indigo-400 hover:bg-indigo-600 hover:text-white transition-all">
-                                <LayoutGrid className="w-3.5 h-3.5" />
-                              </button>
-                              <div className="absolute right-0 bottom-full mb-2 hidden group-hover/rooms:block bg-slate-900 border border-white/10 rounded-xl shadow-2xl min-w-[120px] overflow-hidden z-50">
-                                <button 
-                                  onClick={() => handleMoveParticipant(Number(rUser.uid), null)}
-                                  className="w-full text-left px-4 py-2 text-[10px] text-slate-400 hover:bg-white/5 hover:text-white"
-                                >
-                                  Main Room
-                                </button>
-                                {breakoutState.map((room) => (
-                                  <div key={room.id} className="border-t border-white/5">
-                                    <button 
-                                      onClick={() => handleMoveParticipant(Number(rUser.uid), room.id)}
-                                      className="w-full text-left px-4 py-2 text-[10px] text-slate-400 hover:bg-white/5 hover:text-white"
-                                    >
-                                      Move: {room.title}
-                                    </button>
-                                    {(rRole === 'Co-Host' || rRole === 'Host') && (
-                                      <button 
-                                        onClick={() => handleAssignLead(Number(rUser.uid), room.id)}
-                                        className="w-full text-left px-4 py-2 text-[9px] text-indigo-400 hover:bg-indigo-600/10 hover:text-indigo-300"
-                                      >
-                                        Set as Lead
-                                      </button>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                          
-                          {isSelfHost && rRole === 'Participant' && !isParticipantGuest(rUser.uid) && (
-                            <button 
-                              onClick={() => handlePromote(Number(rUser.uid))}
-                              title="Make Co-Host"
-                              className="p-1.5 rounded-lg bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white transition-all"
-                            >
-                              <ShieldCheck className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                          
-                          {/* Admin Controls */}
-                          {isSelfHost && (
-                            <>
-                              <button 
-                                onClick={() => handleToggleParticipantAudio(rUser.uid, rUser.hasAudio)}
-                                title={rUser.hasAudio ? "Force Mute" : "Request Unmute"}
-                                className={`p-1.5 rounded-lg transition-all ${rUser.hasAudio ? 'bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white' : 'bg-green-500/20 text-green-400 hover:bg-green-500 hover:text-white'}`}
-                              >
-                                {rUser.hasAudio ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                              </button>
-                              <button 
-                                onClick={() => handleToggleParticipantVideo(rUser.uid, rUser.hasVideo)}
-                                title={rUser.hasVideo ? "Force Video Off" : "Request Video On"}
-                                className={`p-1.5 rounded-lg transition-all ${rUser.hasVideo ? 'bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white' : 'bg-green-500/20 text-green-400 hover:bg-green-500 hover:text-white'}`}
-                              >
-                                {rUser.hasVideo ? <VideoOff className="w-3.5 h-3.5" /> : <VideoIcon className="w-3.5 h-3.5" />}
-                              </button>
-                            </>
-                          )}
-                          {!isSelfHost && (
-                            rUser.hasAudio ? <Mic className="w-4 h-4 text-slate-500" /> : <MicOff className="w-4 h-4 text-red-500" />
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                 
-                  <div className="mt-4 flex flex-col gap-2">
-                    <button 
-                      onClick={() => {
-                        const link = `${window.location.origin}/meeting/${meetingId}`;
-                        navigator.clipboard.writeText(link);
-                        toast.success('Internal meeting link copied to clipboard!');
-                      }}
-                      className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-white/10 text-slate-300 hover:text-white hover:bg-white/5 transition-all text-sm font-medium"
-                    >
-                      <UserPlus className="w-4 h-4" />
-                      Copy Internal Link
-                    </button>
-
-                    {getParticipantRole(user?.id) === 'Host' && (
-                      <button 
-                        onClick={handleGenerateGuestLink}
-                        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-indigo-500/30 text-indigo-400 hover:text-white hover:bg-indigo-600/20 transition-all text-sm font-medium"
-                      >
-                        <Lock className="w-4 h-4" />
-                        Generate Guest Link
-                      </button>
-                    )}
-                  </div>
-              </div>
-            ) : (
-              <div className="flex flex-col h-[calc(100vh-140px)]">
-                <div className="flex-1 overflow-y-auto space-y-4 pr-2 custom-scrollbar">
-                  {messages.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center opacity-30 text-center px-6">
-                       <MessageSquare className="w-12 h-12 mb-4" />
-                       <p className="text-xs font-bold uppercase tracking-widest">No messages yet</p>
-                       <p className="text-[10px] mt-1">Start the conversation!</p>
-                    </div>
-                  ) : (
-                    normalizedMessages.map((msg: any, i: number) => (
-                      <div key={i} className={`flex flex-col ${msg.user_id === user?.id ? 'items-end' : 'items-start'}`}>
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-[10px] font-bold text-slate-500">{msg.name}</span>
-                          <span className="text-[8px] text-slate-600">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                        </div>
-                        <div className={`px-4 py-2 rounded-2xl text-sm max-w-[90%] break-words ${msg.user_id === user?.id ? 'bg-blue-600 text-white rounded-tr-none' : 'bg-white/5 text-slate-300 rounded-tl-none border border-white/5'}`}>
-                          {msg.text}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                  <div ref={messagesEndRef} />
-                </div>
-                
-                <form onSubmit={handleSendMessage} className="mt-4 pt-4 border-t border-white/5">
-                  <div className="relative">
-                    <input 
-                      type="text"
-                      value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
-                      disabled={!isFeatureEnabled('messaging')}
-                      placeholder={isFeatureEnabled('messaging') ? "Type a message..." : "Chat is disabled by host"}
-                      className={`w-full bg-white/[0.03] border border-white/10 rounded-xl py-3 pl-4 pr-12 text-sm text-white focus:border-blue-500 focus:bg-white/[0.05] transition-all outline-none ${!isFeatureEnabled('messaging') ? 'opacity-50 cursor-not-allowed' : ''}`}
-                    />
-                    <button 
-                      type="submit"
-                      disabled={!chatInput.trim() || !isFeatureEnabled('messaging')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-blue-600 text-white disabled:opacity-30 transition-all hover:bg-blue-500"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
-                    </button>
-                  </div>
-                </form>
-              </div>
-            )}
-          </div>
-        </aside>
-      )}
-
-      {/* Breakout Room Modal */}
-      {isBreakoutModalOpen && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-white/10 rounded-2xl sm:rounded-3xl p-6 sm:p-8 w-full max-w-md shadow-2xl relative">
-            <button onClick={() => setIsBreakoutModalOpen(false)} className="absolute top-6 right-6 text-slate-500 hover:text-white transition-colors">✕</button>
-            
-            <div className="w-16 h-16 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center mb-6">
-              <LayoutGrid className="w-8 h-8 text-indigo-400" />
-            </div>
-            
-            <h2 className="text-2xl font-bold text-white mb-2">Breakout Rooms</h2>
-            <p className="text-sm text-slate-400 mb-8">Automatically split all participants into smaller sub-rooms for focused discussion.</p>
-
-            {breakoutState.length > 0 ? (
-               <div className="space-y-4 mb-8 max-h-60 overflow-y-auto pr-2 custom-scrollbar">
-                  <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest mb-2">Active Rooms</p>
-                  {breakoutState.map((room: any) => (
-                    <div key={room.id} className="p-4 rounded-2xl bg-white/[0.03] border border-white/5">
-                      <div className="flex justify-between items-center mb-2">
-                        <span className="text-sm font-bold text-white">{room.title}</span>
-                        <span className="text-[10px] bg-indigo-600/20 text-indigo-400 px-2 py-0.5 rounded-full">{room.members?.length || 0} Members</span>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {room.members?.map((m: any) => (
-                          <div key={m.user_id} className="text-[9px] bg-slate-800 text-slate-400 px-2 py-1 rounded border border-white/5">
-                            {m.name}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-               </div>
-            ) : null}
-
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs font-bold text-slate-500 uppercase tracking-widest">
-                  <span>{breakoutState.length > 0 ? 'Re-split into Rooms' : 'Number of Rooms'}</span>
-                  <span className="text-indigo-400">{roomCount} Rooms</span>
-                </div>
-                <input 
-                  type="range" 
-                  min="2" 
-                  max="10" 
-                  value={roomCount} 
-                  onChange={(e) => setRoomCount(parseInt(e.target.value))}
-                  className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500" 
-                />
-              </div>
-
-              <div className="p-4 bg-indigo-600/5 border border-indigo-500/10 rounded-2xl">
-                 <p className="text-xs text-slate-400 leading-relaxed italic text-center">
-                   {breakoutState.length > 0 
-                    ? "Starting a new split will close all existing rooms and redistribute everyone." 
-                    : "All participants will be randomly distributed and moved automatically."}
-                 </p>
-              </div>
-
-              <div className="flex gap-4 pt-4">
-                <button 
-                  onClick={handleRandomSplit}
-                  disabled={isBreakoutLoading}
-                  className="flex-[2] py-4 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-2xl font-bold transition-all shadow-xl shadow-indigo-600/20"
-                >
-                  {isBreakoutLoading ? 'Processing...' : breakoutState.length > 0 ? 'Re-split & Restart' : 'Start Breakout Sessions'}
-                </button>
-                {breakoutState.length > 0 && (
-                   <button 
-                   onClick={handleCloseRooms}
-                   disabled={isBreakoutLoading}
-                   className="flex-1 py-4 bg-red-600/10 hover:bg-red-600 text-red-500 hover:text-white rounded-2xl font-bold transition-all border border-red-500/20"
-                 >
-                   End All
-                 </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-      
-      {/* Meeting Settings / Security Modal */}
-      {isSettingsOpen && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-slate-900 border border-white/10 rounded-2xl sm:rounded-3xl p-6 sm:p-8 w-full max-w-md shadow-2xl relative">
-            <button onClick={() => setIsSettingsOpen(false)} className="absolute top-6 right-6 text-slate-500 hover:text-white transition-colors">✕</button>
-            
-            <div className="w-16 h-16 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center mb-6">
-              <ShieldCheck className="w-8 h-8 text-indigo-400" />
-            </div>
-            
-            <h2 className="text-2xl font-bold text-white mb-2">Meeting Security</h2>
-            <p className="text-sm text-slate-400 mb-8">Manage what participants can do in this session.</p>
-
-            <div className="space-y-4 mb-8">
-              {meetingFeatures.map((feature: any) => (
-                <div key={feature.id} className="flex items-center justify-between p-4 rounded-2xl bg-white/[0.03] border border-white/5 hover:bg-white/[0.05] transition-all">
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-lg ${feature.is_enabled ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400'}`}>
-                       {feature.feature_key === 'messaging' && <MessageSquare className="w-4 h-4" />}
-                       {feature.feature_key === 'screen_share' && <MonitorUp className="w-4 h-4" />}
-                       {feature.feature_key === 'recording' && <Circle className="w-4 h-4" />}
-                       {feature.feature_key === 'breakout_rooms' && <LayoutGrid className="w-4 h-4" />}
-                       {feature.feature_key === 'guest_access' && (feature.is_enabled ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />)}
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-white capitalize">{feature.feature_key.replace('_', ' ')}</p>
-                      <p className="text-[10px] text-slate-500">{feature.is_enabled ? 'Enabled for all' : 'Currently restricted'}</p>
-                    </div>
-                  </div>
-                  
-                  <button 
-                    onClick={() => handleToggleFeature(feature.feature_key, !feature.is_enabled)}
-                    disabled={isFeaturesLoading}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${feature.is_enabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
-                  >
-                    <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${feature.is_enabled ? 'translate-x-6' : 'translate-x-1'}`} />
-                  </button>
-                </div>
-              ))}
-              
-              {/* Annotation Specific Controls (Host Only) */}
-              {isHost && (
-                <div className="pt-4 border-t border-white/5 space-y-4">
-                  <div className="flex items-center justify-between p-4 rounded-2xl bg-indigo-600/5 border border-indigo-500/10 transition-all">
-                    <div className="flex items-center gap-3">
-                      <div className={`p-2 rounded-lg ${annotationSettings.enabled ? 'bg-indigo-500/10 text-indigo-400' : 'bg-slate-500/10 text-slate-400'}`}>
-                        <Edit3 className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold text-white">Enable Annotation</p>
-                        <p className="text-[10px] text-slate-500">{annotationSettings.enabled ? 'Anyone can draw' : 'Drawing disabled'}</p>
-                      </div>
-                    </div>
-                    <button 
-                      onClick={() => handleUpdateAnnotationSettings({ enabled: !annotationSettings.enabled })}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${annotationSettings.enabled ? 'bg-indigo-600' : 'bg-slate-700'}`}
-                    >
-                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${annotationSettings.enabled ? 'translate-x-6' : 'translate-x-1'}`} />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between p-4 rounded-2xl bg-amber-600/5 border border-amber-500/10 transition-all">
-                    <div className="flex items-center gap-3">
-                      <div className={`p-2 rounded-lg ${annotationSettings.internalOnly ? 'bg-amber-500/10 text-amber-400' : 'bg-slate-500/10 text-slate-400'}`}>
-                        <ShieldCheck className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold text-white">Internal Only</p>
-                        <p className="text-[10px] text-slate-500">{annotationSettings.internalOnly ? 'Restrict to org members' : 'Guests can draw'}</p>
-                      </div>
-                    </div>
-                    <button 
-                      onClick={() => handleUpdateAnnotationSettings({ internalOnly: !annotationSettings.internalOnly })}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${annotationSettings.internalOnly ? 'bg-amber-600' : 'bg-slate-700'}`}
-                    >
-                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${annotationSettings.internalOnly ? 'translate-x-6' : 'translate-x-1'}`} />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <button 
-              onClick={() => setIsSettingsOpen(false)}
-              className="w-full py-4 rounded-2xl bg-white/5 text-white font-bold hover:bg-white/10 transition-all border border-white/10"
-            >
-              Close Settings
-            </button>
-          </div>
-        </div>
-      )}
+      <SecuritySettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        meetingFeatures={meetingFeatures}
+        isFeaturesLoading={isFeaturesLoading}
+        onToggleFeature={handleToggleFeature}
+        annotationSettings={annotationSettings}
+        onUpdateAnnotationSettings={handleUpdateAnnotationSettings}
+        isHost={isHost}
+      />
 
       {isWhiteboardOpen && (
         <Whiteboard 
-          socket={socketRef.current} 
+          socket={socketRef} 
           meetingId={meetingId} 
           userId={Number(user?.id)}
           userName={user?.name || 'User'}

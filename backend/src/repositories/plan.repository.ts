@@ -42,3 +42,31 @@ export async function getAllPlans() {
 export async function getPlanByName(name: string) {
   return db('plans').where({ name }).first();
 }
+
+/**
+ * Finds a plan by its unique ID.
+ */
+export async function getPlanById(id: number) {
+  return db('plans').where({ id }).first();
+}
+
+/**
+ * Updates an existing subscription plan.
+ */
+export async function updatePlan(id: number, data: Partial<CreatePlanData>) {
+  const [plan] = await db('plans')
+    .where({ id })
+    .update({
+      ...data,
+      updated_at: db.fn.now(),
+    })
+    .returning('*');
+  return plan;
+}
+
+/**
+ * Deletes a subscription plan.
+ */
+export async function deletePlan(id: number) {
+  return db('plans').where({ id }).del();
+}

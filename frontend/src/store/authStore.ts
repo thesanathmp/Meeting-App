@@ -1,13 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-
-interface User {
-  id: string;
-  email: string;
-  name: string;
-  role: string;
-  tenantId: string;
-}
+import { User } from '@/types/user';
 
 interface AuthState {
   token: string | null;
@@ -32,7 +25,12 @@ export const useAuthStore = create<AuthState>()(
         if (!token) return;
         try {
           const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/me`, {
-            headers: { Authorization: `Bearer ${token}` }
+            headers: { 
+              Authorization: `Bearer ${token}`,
+              'Cache-Control': 'no-cache, no-store, must-revalidate',
+              'Pragma': 'no-cache',
+              'Expires': '0'
+            }
           });
           const data = await res.json();
           if (data.success) {

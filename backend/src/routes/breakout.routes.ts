@@ -171,7 +171,7 @@ router.post('/assign-lead', breakoutController.assignRoomLead);
  *                                 items:
  *                                   $ref: '#/components/schemas/Participant'
  */
-router.get('/state/:meetingId', breakoutController.getBreakoutState);
+router.get('/state/:meeting_id', breakoutController.getBreakoutState);
 
 /**
  * @openapi
