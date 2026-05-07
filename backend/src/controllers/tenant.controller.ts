@@ -45,7 +45,7 @@ export async function listTenants(req: AuthenticatedRequest, res: Response, next
  */
 export async function getTenant(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const tenant = await tenantRepo.getTenantById(id);
     
     if (!tenant) throw new NotFoundError('Tenant not found');
@@ -87,7 +87,7 @@ export async function createTenant(req: AuthenticatedRequest, res: Response, nex
  */
 export async function updateTenant(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const tenant = await tenantRepo.updateTenant(id, req.body);
 
     if (!tenant) throw new NotFoundError('Tenant not found');
@@ -107,7 +107,7 @@ export async function updateTenant(req: AuthenticatedRequest, res: Response, nex
  */
 export async function deleteTenant(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const id = parseInt(req.params.id);
+    const id = parseInt(req.params.id as string);
     const tenant = await tenantRepo.getTenantById(id);
     await tenantRepo.deleteTenant(id);
 

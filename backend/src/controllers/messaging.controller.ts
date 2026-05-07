@@ -137,7 +137,8 @@ export async function sendMessage(req: AuthenticatedRequest, res: Response, next
 
     if (mentions.length > 0) {
       // Look up users by name within the same tenant
-      const tenantUsers = await userRepo.listUsersByTenant(tenant_id);
+      const tenantUsersResult = await userRepo.listUsersByTenant(tenant_id);
+      const tenantUsers = tenantUsersResult.users;
       const senderUser = tenantUsers.find((u: any) => u.id === user_id);
       const senderName = senderUser?.name || 'Someone';
 
@@ -184,7 +185,7 @@ export async function listDirectMessages(req: AuthenticatedRequest, res: Respons
     const messages = await messagingRepo.listDirectMessages(
       tenant_id,
       user_id,
-      parseInt(recipient_id),
+      parseInt(recipient_id as string),
       limit ? parseInt(limit as string) : 50,
       offset ? parseInt(offset as string) : 0
     );

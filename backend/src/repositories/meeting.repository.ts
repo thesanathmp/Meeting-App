@@ -67,8 +67,8 @@ export async function logMeetingAction(data: {
 /**
  * Finds a meeting by its UUID.
  */
-export async function findMeetingById(id: string) {
-  return db('meetings')
+export async function findMeetingById(id: string, trx?: Knex.Transaction) {
+  return (trx || db)('meetings')
     .leftJoin('tenants', 'meetings.tenant_id', 'tenants.id')
     .leftJoin('plans', 'tenants.plan_id', 'plans.id')
     .where('meetings.id', id)
@@ -137,8 +137,8 @@ export async function listMeetingsByUser(user_id: number, page: number = 1, limi
 /**
  * Retrieves all participants for a meeting.
  */
-export async function getMeetingParticipants(meeting_id: string) {
-  return db('participants')
+export async function getMeetingParticipants(meeting_id: string, trx?: Knex.Transaction) {
+  return (trx || db)('participants')
     .leftJoin('users', 'participants.user_id', 'users.id')
     .where({ 'participants.meeting_id': meeting_id })
     .select('participants.*', 'users.avatar_url')
@@ -148,8 +148,8 @@ export async function getMeetingParticipants(meeting_id: string) {
 /**
  * Finds a specific participant in a meeting.
  */
-export async function findParticipant(meeting_id: string, user_id: number) {
-  return db('participants').where({ meeting_id: meeting_id, user_id: user_id }).first();
+export async function findParticipant(meeting_id: string, user_id: number, trx?: Knex.Transaction) {
+  return (trx || db)('participants').where({ meeting_id: meeting_id, user_id: user_id }).first();
 }
 
 /**

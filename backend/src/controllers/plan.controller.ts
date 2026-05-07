@@ -52,7 +52,7 @@ export async function listPlans(_req: AuthenticatedRequest, res: Response, next:
  */
 export async function updatePlan(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const planId = parseInt(id);
 
     if (isNaN(planId)) {
@@ -76,7 +76,7 @@ export async function updatePlan(req: AuthenticatedRequest, res: Response, next:
  */
 export async function deletePlan(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const planId = parseInt(id);
 
     if (isNaN(planId)) {
