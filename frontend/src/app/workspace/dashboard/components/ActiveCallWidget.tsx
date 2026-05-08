@@ -10,6 +10,7 @@ import AgoraRTC, {
   RemoteUser
 } from 'agora-rtc-react';
 import { motion } from 'framer-motion';
+import { useAuthStore } from '@/store/authStore';
 
 export default function ActiveCallWidgetWrapper({ activeCall, onEndCall, user }: any) {
   const [client] = useState(() => AgoraRTC.createClient({ codec: 'vp8', mode: 'rtc' }));
@@ -25,6 +26,7 @@ export default function ActiveCallWidgetWrapper({ activeCall, onEndCall, user }:
 }
 
 function ActiveCallWidget({ activeCall, onEndCall, user }: any) {
+  const { token: authToken } = useAuthStore();
   const [agoraToken, setAgoraToken] = useState<string | null>(null);
   const [isMicOn, setIsMicOn] = useState(true);
   const [duration, setDuration] = useState(0);
@@ -45,12 +47,16 @@ function ActiveCallWidget({ activeCall, onEndCall, user }: any) {
   useEffect(() => {
     const fetchToken = async () => {
       try {
-        const token = localStorage.getItem('meeting_auth_token');
+        if (!authToken) {
+          console.error('No auth token available for call');
+          onEndCall(0);
+          return;
+        }
         const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/calls/token`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
+            'Authorization': `Bearer ${authToken}`
           },
           body: JSON.stringify({ channel_id: activeCall.agora_channel })
         });
