@@ -86,15 +86,23 @@ function ActiveCallWidget({ activeCall, onEndCall, user }: any) {
     uid: user?.id
   }, !!agoraToken);
 
-  const { localMicrophoneTrack } = useLocalMicrophoneTrack(isMicOn);
+  const { localMicrophoneTrack } = useLocalMicrophoneTrack(true);
   usePublish([localMicrophoneTrack]);
   const remoteUsers = useRemoteUsers();
+
+  useEffect(() => {
+    if (localMicrophoneTrack) {
+      localMicrophoneTrack.setMuted(!isMicOn);
+    }
+  }, [isMicOn, localMicrophoneTrack]);
 
   return (
     <motion.div 
       drag
       dragMomentum={false}
-      className="fixed bottom-6 right-6 z-50 w-72 bg-slate-900 rounded-3xl p-5 shadow-2xl shadow-blue-900/30 border border-slate-700 flex flex-col gap-4 animate-in slide-in-from-bottom-5 cursor-grab active:cursor-grabbing"
+      initial={{ opacity: 0, y: 50 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="fixed bottom-6 right-6 z-50 w-72 bg-slate-900 rounded-3xl p-5 shadow-2xl shadow-blue-900/30 border border-slate-700 flex flex-col gap-4 cursor-grab active:cursor-grabbing"
     >
       {/* Hidden remote users audio tags */}
       {remoteUsers.map(u => (
