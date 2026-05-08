@@ -42,9 +42,11 @@ import NotificationCenter from '@/components/notifications/NotificationCenter';
 import { useNotificationSocket } from '@/hooks/useNotificationSocket';
 import { usePresenceStore } from '@/store/presenceStore';
 import { useNotificationStore } from '@/store/notificationStore';
-import IncomingCallModal from './components/IncomingCallModal';
-import ActiveCallWidgetWrapper from './components/ActiveCallWidget';
-import OutgoingCallWidget from './components/OutgoingCallWidget';
+import dynamic from 'next/dynamic';
+
+const IncomingCallModal = dynamic(() => import('./components/IncomingCallModal'), { ssr: false });
+const ActiveCallWidgetWrapper = dynamic(() => import('./components/ActiveCallWidget'), { ssr: false });
+const OutgoingCallWidget = dynamic(() => import('./components/OutgoingCallWidget'), { ssr: false });
 
 export default function TenantAdminDashboard() {
   const { user, isAuthenticated, logout, token } = useAuthStore();
