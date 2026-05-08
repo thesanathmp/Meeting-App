@@ -830,10 +830,11 @@ export default function TenantAdminDashboard() {
         activeCall={activeCall} 
         user={user}
         onEndCall={(duration: number) => {
+          const safeDuration = duration || 0;
           socketRef.current?.emit('end-call', { 
             caller_id: activeCall.is_caller ? user?.id : activeCall.peer_id, 
             recipient_id: activeCall.is_caller ? activeCall.peer_id : user?.id, 
-            duration 
+            duration: safeDuration 
           });
           setActiveCall(null);
           
@@ -842,7 +843,7 @@ export default function TenantAdminDashboard() {
             method: 'POST',
             body: JSON.stringify({
               recipient_id: activeCall.peer_id,
-              content: `📞 Audio call ended • ${Math.floor(duration/60)}m ${duration%60}s`,
+              content: `📞 Audio call ended • ${Math.floor(safeDuration/60)}m ${safeDuration%60}s`,
               type: 'text'
             })
           }).then(() => {

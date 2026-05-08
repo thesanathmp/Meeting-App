@@ -261,7 +261,7 @@ export async function generateCallToken(req: AuthenticatedRequest, res: Response
     const user_id = req.user!.id;
     if (!channel_id) throw new Error('channel_id is required');
 
-    const token = generateRtcToken(channel_id, user_id, 'host');
+    const token = generateRtcToken(channel_id, Number(user_id), 'host');
     res.status(200).json({ success: true, data: { token } });
   } catch (error) {
     next(error);

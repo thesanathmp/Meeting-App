@@ -12,12 +12,13 @@ import AgoraRTC, {
 import { motion } from 'framer-motion';
 
 export default function ActiveCallWidgetWrapper({ activeCall, onEndCall, user }: any) {
-  const client = useRTCClient(AgoraRTC.createClient({ codec: 'vp8', mode: 'rtc' }));
+  const [client] = useState(() => AgoraRTC.createClient({ codec: 'vp8', mode: 'rtc' }));
+  const rtcClient = useRTCClient(client);
 
   if (!activeCall) return null;
 
   return (
-    <AgoraRTCProvider client={client}>
+    <AgoraRTCProvider client={rtcClient}>
       <ActiveCallWidget activeCall={activeCall} onEndCall={onEndCall} user={user} />
     </AgoraRTCProvider>
   );
@@ -57,10 +58,12 @@ function ActiveCallWidget({ activeCall, onEndCall, user }: any) {
         if (data.success) {
           setAgoraToken(data.data.token);
         } else {
-          onEndCall();
+          console.error('Call token fetch failed:', data.message);
+          onEndCall(0);
         }
       } catch (err) {
-        onEndCall();
+        console.error('Call token API error:', err);
+        onEndCall(0);
       }
     };
     fetchToken();
