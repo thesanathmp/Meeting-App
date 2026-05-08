@@ -33,7 +33,20 @@ function playNotificationSound() {
  * Connects to the server, joins the user's personal notification room,
  * and listens for incoming notifications.
  */
-export function useNotificationSocket() {
+export function useNotificationSocket(options?: {
+  onDirectMessage?: (msg: any) => void;
+  onChannelMessage?: (msg: any) => void;
+  onIncomingCall?: (data: any) => void;
+  onCallAccepted?: (data: any) => void;
+  onCallDeclined?: (data: any) => void;
+  onCallCancelled?: (data: any) => void;
+  onCallEnded?: (data: any) => void;
+}) {
+  const optionsRef = useRef(options);
+  useEffect(() => {
+    optionsRef.current = options;
+  }, [options]);
+
   const socketRef = useRef<Socket | null>(null);
   const { user, token, isAuthenticated } = useAuthStore();
   const { addNotification, fetchUnreadCount, fetchNotifications } = useNotificationStore();
@@ -75,6 +88,34 @@ export function useNotificationSocket() {
       }
       
       playNotificationSound();
+    });
+
+    socket.on('new-direct-message', (msg: any) => {
+      optionsRef.current?.onDirectMessage?.(msg);
+    });
+
+    socket.on('new-channel-message', (msg: any) => {
+      optionsRef.current?.onChannelMessage?.(msg);
+    });
+
+    socket.on('incoming-call', (data: any) => {
+      optionsRef.current?.onIncomingCall?.(data);
+    });
+
+    socket.on('call-accepted', (data: any) => {
+      optionsRef.current?.onCallAccepted?.(data);
+    });
+
+    socket.on('call-declined', (data: any) => {
+      optionsRef.current?.onCallDeclined?.(data);
+    });
+
+    socket.on('call-cancelled', (data: any) => {
+      optionsRef.current?.onCallCancelled?.(data);
+    });
+
+    socket.on('call-ended', (data: any) => {
+      optionsRef.current?.onCallEnded?.(data);
     });
 
     // Initial fetch on mount

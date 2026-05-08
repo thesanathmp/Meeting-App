@@ -180,4 +180,31 @@ router.get('/direct/:recipient_id/messages', messagingController.listDirectMessa
  */
 router.post('/direct', messagingController.sendDirectMessage);
 
+/**
+ * --- Audio Calls ---
+ */
+
+/**
+ * @openapi
+ * /messaging/calls/token:
+ *   post:
+ *     summary: Generate an Agora RTC token for a 1-on-1 audio call
+ *     tags: [Messaging]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [channel_id]
+ *             properties:
+ *               channel_id: { type: string }
+ *     responses:
+ *       200:
+ *         description: Token generated successfully
+ */
+router.post('/calls/token', messagingController.generateCallToken);
+
 export default router;

@@ -327,6 +327,43 @@ export function initSocket(server: any) {
     });
 
     /**
+     * @engagement 1-on-1 Audio Calls
+     */
+    socket.on('call-user', (data: { caller_id: number, recipient_id: number, caller_name: string, caller_avatar?: string, agora_channel?: string }) => {
+      const channel = data.agora_channel || `call_${data.caller_id}_${data.recipient_id}_${Date.now()}`;
+      io.to(`user-${data.recipient_id}`).emit('incoming-call', {
+        caller_id: data.caller_id,
+        caller_name: data.caller_name,
+        caller_avatar: data.caller_avatar,
+        agora_channel: channel
+      });
+    });
+
+    socket.on('accept-call', (data: { caller_id: number, recipient_id: number, agora_channel: string }) => {
+      io.to(`user-${data.caller_id}`).emit('call-accepted', {
+        recipient_id: data.recipient_id,
+        agora_channel: data.agora_channel
+      });
+    });
+
+    socket.on('decline-call', (data: { caller_id: number, recipient_id: number }) => {
+      io.to(`user-${data.caller_id}`).emit('call-declined', {
+        recipient_id: data.recipient_id
+      });
+    });
+
+    socket.on('cancel-call', (data: { caller_id: number, recipient_id: number }) => {
+      io.to(`user-${data.recipient_id}`).emit('call-cancelled', {
+        caller_id: data.caller_id
+      });
+    });
+
+    socket.on('end-call', (data: { caller_id: number, recipient_id: number, duration?: number }) => {
+      io.to(`user-${data.caller_id}`).emit('call-ended', { duration: data.duration, ended_by: data.caller_id });
+      io.to(`user-${data.recipient_id}`).emit('call-ended', { duration: data.duration, ended_by: data.caller_id });
+    });
+
+    /**
      * Cleanup and Disconnection
      */
     socket.on('disconnect', async () => {

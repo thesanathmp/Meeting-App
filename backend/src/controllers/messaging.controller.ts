@@ -4,6 +4,8 @@ import * as userRepo from '../repositories/user.repository.js';
 import * as notificationService from '../services/notification.service.js';
 import type { AuthenticatedRequest } from '../shared/types/auth.types.js';
 import { NotFoundError, ForbiddenError } from '../shared/errors/app-error.js';
+import { getIO } from '../services/socket.service.js';
+import { generateRtcToken } from '../shared/utils/agora.utils.js';
 
 /**
  * --- Channels ---
@@ -156,6 +158,13 @@ export async function sendMessage(req: AuthenticatedRequest, res: Response, next
       }
     }
 
+    try {
+      const io = getIO();
+      io.to(`tenant-${tenant_id}`).emit('new-channel-message', message);
+    } catch (e) {
+      console.warn('Socket emit failed for new-channel-message:', e);
+    }
+
     res.status(201).json({
       success: true,
       data: message
@@ -225,10 +234,35 @@ export async function sendDirectMessage(req: AuthenticatedRequest, res: Response
       data: { event_type: 'direct_message', sender_id, sender_name: req.user!.name },
     }).catch(err => console.warn('Failed to send DM notification:', err));
 
+    try {
+      const io = getIO();
+      io.to(`user-${recipient_id}`).emit('new-direct-message', message);
+      io.to(`user-${sender_id}`).emit('new-direct-message', message);
+    } catch (e) {
+      console.warn('Socket emit failed for new-direct-message:', e);
+    }
+
     res.status(201).json({
       success: true,
       data: message
     });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * --- Audio Calls ---
+ */
+
+export async function generateCallToken(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const { channel_id } = req.body;
+    const user_id = req.user!.id;
+    if (!channel_id) throw new Error('channel_id is required');
+
+    const token = generateRtcToken(channel_id, user_id, 'host');
+    res.status(200).json({ success: true, data: { token } });
   } catch (error) {
     next(error);
   }

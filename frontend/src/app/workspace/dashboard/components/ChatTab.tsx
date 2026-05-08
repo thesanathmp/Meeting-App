@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Plus, Hash, MessageSquare, Send, ChevronLeft, User, Clock, Search } from 'lucide-react';
+import { Plus, Hash, MessageSquare, Send, ChevronLeft, User, Clock, Search, Phone } from 'lucide-react';
 import { usePresenceStore } from '@/store/presenceStore';
 
 interface ChatTabProps {
@@ -17,6 +17,7 @@ interface ChatTabProps {
   chatInput: string;
   setChatInput: (val: string) => void;
   handleSendMessage: (e: React.FormEvent) => void;
+  onStartAudioCall: (dmUser: any) => void;
 }
 
 
@@ -34,12 +35,17 @@ export default function ChatTab({
   isMessagesLoading,
   chatInput,
   setChatInput,
-  handleSendMessage
+  handleSendMessage,
+  onStartAudioCall
 }: ChatTabProps) {
   const [sidebarMode, setSidebarMode] = useState<'channels' | 'dms'>(activeDM ? 'dms' : 'channels');
   const [showMobileSidebar, setShowMobileSidebar] = useState(!activeChannel && !activeDM);
+  const [searchQuery, setSearchQuery] = useState('');
   const { statuses, unreadDMs, clearUnread } = usePresenceStore();
   const totalUnreadDMs = Object.values(unreadDMs).reduce((a, b) => a + b, 0);
+
+  const filteredChannels = channels.filter(ch => ch.name.toLowerCase().includes(searchQuery.toLowerCase()));
+  const filteredMembers = members.filter(m => m.id !== user?.id && m.name.toLowerCase().includes(searchQuery.toLowerCase()));
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -118,7 +124,13 @@ export default function ChatTab({
         <div className="px-4 py-3">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-            <input type="text" placeholder="Search..." className="w-full bg-slate-100/50 border border-transparent focus:border-slate-200 rounded-xl py-2 pl-9 pr-4 text-[11px] font-medium outline-none transition-all" />
+            <input 
+              type="text" 
+              placeholder="Search..." 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-slate-100/50 border border-transparent focus:border-slate-200 rounded-xl py-2 pl-9 pr-4 text-[11px] font-medium outline-none transition-all" 
+            />
           </div>
         </div>
 
@@ -126,7 +138,7 @@ export default function ChatTab({
         <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
           {sidebarMode === 'channels' ? (
             <>
-              {channels.map((ch) => (
+              {filteredChannels.map((ch) => (
                 <button
                   key={ch.id}
                   onClick={() => { setActiveChannel(ch); setActiveDM(null); setShowMobileSidebar(false); }}
@@ -141,15 +153,15 @@ export default function ChatTab({
                   <span className="truncate tracking-tight">{ch.name}</span>
                 </button>
               ))}
-              {channels.length === 0 && !isChatLoading && (
+              {filteredChannels.length === 0 && !isChatLoading && (
                 <div className="p-8 text-center">
-                  <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">No channels yet</p>
+                  <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">No channels found</p>
                 </div>
               )}
             </>
           ) : (
             <>
-              {members.filter(m => m.id !== user?.id).map((m) => {
+              {filteredMembers.map((m) => {
                 const isActive = activeDM?.id === m.id;
                 const status = statuses[m.id] || m.status || 'offline';
                 const unreadCount = unreadDMs[m.id] || 0;
@@ -180,6 +192,11 @@ export default function ChatTab({
                   </button>
                 );
               })}
+              {filteredMembers.length === 0 && !isChatLoading && (
+                <div className="p-8 text-center">
+                  <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">No members found</p>
+                </div>
+              )}
             </>
           )}
 
@@ -211,6 +228,15 @@ export default function ChatTab({
                   <p className="text-[10px] text-slate-400 font-black uppercase tracking-[0.15em] mt-1.5">{channelMessages.length} Messages in stream</p>
                 </div>
               </div>
+              {activeDM && (
+                <button
+                  onClick={() => onStartAudioCall(activeDM)}
+                  className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white transition-all flex items-center justify-center shadow-sm"
+                  title="Start Audio Call"
+                >
+                  <Phone className="w-5 h-5" />
+                </button>
+              )}
             </div>
 
             {/* Messages Area */}

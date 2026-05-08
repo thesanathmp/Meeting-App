@@ -42,6 +42,9 @@ import NotificationCenter from '@/components/notifications/NotificationCenter';
 import { useNotificationSocket } from '@/hooks/useNotificationSocket';
 import { usePresenceStore } from '@/store/presenceStore';
 import { useNotificationStore } from '@/store/notificationStore';
+import IncomingCallModal from './components/IncomingCallModal';
+import ActiveCallWidgetWrapper from './components/ActiveCallWidget';
+import OutgoingCallWidget from './components/OutgoingCallWidget';
 
 export default function TenantAdminDashboard() {
   const { user, isAuthenticated, logout, token } = useAuthStore();
@@ -109,13 +112,68 @@ export default function TenantAdminDashboard() {
   const [isUpgrading, setIsUpgrading] = useState(false);
   const { statuses } = usePresenceStore();
 
+  // Call States
+  const [incomingCall, setIncomingCall] = useState<any>(null);
+  const [activeCall, setActiveCall] = useState<any>(null);
+  const [outgoingCall, setOutgoingCall] = useState<any>(null);
+
   const hasHydrated = useAuthStore(state => state.hasHydrated);
 
   // Initialize real-time notification socket
   const { fetchNotifications, fetchUnreadCount, notifications } = useNotificationStore();
   const { clearUnread, setUnread, clearAllUnreads } = usePresenceStore();
 
-  useNotificationSocket();
+  const socketRef = useNotificationSocket({
+    onDirectMessage: (msg) => {
+      if (activeDM && (msg.sender_id === activeDM.id || msg.recipient_id === activeDM.id)) {
+        setChannelMessages((prev) => {
+          if (prev.some((m) => m.id === msg.id)) return prev;
+          return [...prev, msg];
+        });
+        clearUnread(msg.sender_id);
+      }
+    },
+    onChannelMessage: (msg) => {
+      if (activeChannel && msg.channel_id === activeChannel.id) {
+        setChannelMessages((prev) => {
+          if (prev.some((m) => m.id === msg.id)) return prev;
+          return [...prev, msg];
+        });
+      }
+    },
+    onIncomingCall: (data) => {
+      if (!activeCall && !outgoingCall) setIncomingCall(data);
+      else {
+        socketRef?.current?.emit('decline-call', { caller_id: data.caller_id, recipient_id: user?.id });
+      }
+    },
+    onCallAccepted: (data) => {
+      if (outgoingCall) {
+         setActiveCall({
+           peer_id: outgoingCall.recipient_id,
+           peer_name: outgoingCall.recipient_name,
+           peer_avatar: outgoingCall.recipient_avatar,
+           agora_channel: data.agora_channel,
+           is_caller: true
+         });
+         setOutgoingCall(null);
+      }
+    },
+    onCallDeclined: (data) => {
+      setOutgoingCall(null);
+      toast.error('Call was declined');
+    },
+    onCallCancelled: (data) => {
+      if (incomingCall?.caller_id === data.caller_id) {
+         setIncomingCall(null);
+         toast.info('Missed call');
+      }
+    },
+    onCallEnded: (data) => {
+      setActiveCall(null);
+      toast.info('Call ended');
+    }
+  });
 
   useEffect(() => {
     setIsHydrated(true);
@@ -658,6 +716,65 @@ export default function TenantAdminDashboard() {
     }
   };
 
+  const handleStartCall = async (dmUser: any) => {
+    try {
+      toast.loading('Initiating secure call...', { id: 'start-call' });
+      // 1. Create instant meeting
+      const res = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/meetings`, {
+        method: 'POST',
+        body: JSON.stringify({
+          title: `Direct Call with ${dmUser.name}`,
+          start_time: new Date().toISOString(),
+          end_time: new Date(Date.now() + 60 * 60000).toISOString(),
+          participant_ids: [dmUser.id],
+          co_host_ids: []
+        })
+      });
+      if (!res) {
+        toast.dismiss('start-call');
+        return;
+      }
+      const data = await res.json();
+      if (data.success && data.data?.meeting?.id) {
+        const meetingId = data.data.meeting.id;
+        
+        // 2. Send automated message with meeting link
+        const meetingLink = `${window.location.origin}/meeting/${meetingId}`;
+        await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/direct`, {
+          method: 'POST',
+          body: JSON.stringify({
+            recipient_id: dmUser.id,
+            content: `📞 I've initiated a video call. Join here: ${meetingLink}`,
+            type: 'text'
+          })
+        });
+
+        toast.success('Call started!', { id: 'start-call' });
+        // 3. Redirect to meeting room
+        router.push(`/meeting/${meetingId}`);
+      } else {
+        toast.error('Failed to start call', { id: 'start-call' });
+      }
+    } catch (err) {
+      toast.error('API Connection Error', { id: 'start-call' });
+    }
+  };
+
+  const handleStartAudioCall = (dmUser: any) => {
+    setOutgoingCall({
+      recipient_id: dmUser.id,
+      recipient_name: dmUser.name,
+      recipient_avatar: dmUser.avatar_url
+    });
+    
+    socketRef.current?.emit('call-user', {
+      caller_id: user?.id,
+      recipient_id: dmUser.id,
+      caller_name: user?.name,
+      caller_avatar: user?.avatar_url
+    });
+  };
+
   const toggleParticipant = (userId: number) => {
     setScheduleData(prev => {
       const isSelected = prev.participantIds.includes(userId);
@@ -673,8 +790,67 @@ export default function TenantAdminDashboard() {
   const allowedRoles = ['tenant_admin', 'host', 'member'];
   if (!isHydrated || !isAuthenticated || !allowedRoles.includes(user?.role)) return null;
 
+  if (!isHydrated || !isAuthenticated || !allowedRoles.includes(user?.role)) return null;
+
   return (
     <div className="flex h-screen bg-[#f8fafc] text-slate-600">
+      {/* Active Audio Call / Ringing UI */}
+      <IncomingCallModal 
+        incomingCall={incomingCall}
+        onAccept={() => {
+          socketRef.current?.emit('accept-call', { 
+            caller_id: incomingCall.caller_id, 
+            recipient_id: user?.id, 
+            agora_channel: incomingCall.agora_channel 
+          });
+          setActiveCall({
+            peer_id: incomingCall.caller_id,
+            peer_name: incomingCall.caller_name,
+            peer_avatar: incomingCall.caller_avatar,
+            agora_channel: incomingCall.agora_channel,
+            is_caller: false
+          });
+          setIncomingCall(null);
+        }}
+        onDecline={() => {
+          socketRef.current?.emit('decline-call', { caller_id: incomingCall.caller_id, recipient_id: user?.id });
+          setIncomingCall(null);
+        }}
+      />
+
+      <OutgoingCallWidget
+        outgoingCall={outgoingCall}
+        onCancel={() => {
+          socketRef.current?.emit('cancel-call', { caller_id: user?.id, recipient_id: outgoingCall.recipient_id });
+          setOutgoingCall(null);
+        }}
+      />
+
+      <ActiveCallWidgetWrapper 
+        activeCall={activeCall} 
+        user={user}
+        onEndCall={(duration: number) => {
+          socketRef.current?.emit('end-call', { 
+            caller_id: activeCall.is_caller ? user?.id : activeCall.peer_id, 
+            recipient_id: activeCall.is_caller ? activeCall.peer_id : user?.id, 
+            duration 
+          });
+          setActiveCall(null);
+          
+          // Log it in DM
+          authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/direct`, {
+            method: 'POST',
+            body: JSON.stringify({
+              recipient_id: activeCall.peer_id,
+              content: `📞 Audio call ended • ${Math.floor(duration/60)}m ${duration%60}s`,
+              type: 'text'
+            })
+          }).then(() => {
+            if (activeDM?.id === activeCall.peer_id) fetchDirectMessages(activeDM.id);
+          });
+        }} 
+      />
+
       {/* Mobile Sidebar Overlay */}
       {isMobileSidebarOpen && (
         <div className="fixed inset-0 z-40 bg-slate-900/20 backdrop-blur-sm lg:hidden" onClick={() => setIsMobileSidebarOpen(false)} />
@@ -958,6 +1134,7 @@ export default function TenantAdminDashboard() {
                   chatInput={chatInput}
                   setChatInput={setChatInput}
                   handleSendMessage={handleSendMessage}
+                  onStartAudioCall={handleStartAudioCall}
                 />
               ) : activeTab === 'billing' ? (
                 <BillingTab
