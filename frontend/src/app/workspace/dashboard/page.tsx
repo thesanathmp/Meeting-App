@@ -181,7 +181,7 @@ export default function TenantAdminDashboard() {
 
   useEffect(() => {
     const allowedRoles = ['tenant_admin', 'host', 'member'];
-    if (isHydrated && hasHydrated && (!isAuthenticated || !allowedRoles.includes(user?.role))) {
+    if (isHydrated && hasHydrated && (!isAuthenticated || !user?.role || !allowedRoles.includes(user.role))) {
       router.push('/');
     }
   }, [isAuthenticated, user, router, isHydrated, hasHydrated]);
@@ -788,9 +788,7 @@ export default function TenantAdminDashboard() {
   };
 
   const allowedRoles = ['tenant_admin', 'host', 'member'];
-  if (!isHydrated || !isAuthenticated || !allowedRoles.includes(user?.role)) return null;
-
-  if (!isHydrated || !isAuthenticated || !allowedRoles.includes(user?.role)) return null;
+  if (!isHydrated || !isAuthenticated || !user?.role || !allowedRoles.includes(user.role)) return null;
 
   return (
     <div className="flex h-screen bg-[#f8fafc] text-slate-600">
@@ -1050,9 +1048,9 @@ export default function TenantAdminDashboard() {
             <div className="hidden sm:block h-10 w-[1px] bg-slate-100" />
             <div className="flex items-center gap-3 lg:gap-4">
               <div className="text-right hidden sm:block">
-                <p className="text-sm font-black text-slate-800 leading-tight">{user.name}</p>
+                <p className="text-sm font-black text-slate-800 leading-tight">{user?.name}</p>
                 <p className="text-[10px] text-indigo-600 font-bold tracking-widest uppercase mt-0.5">
-                  {user.role === 'tenant_admin' ? 'Admin Access' : user.role === 'host' ? 'Host Access' : 'Member Access'}
+                  {user?.role === 'tenant_admin' ? 'Admin Access' : user?.role === 'host' ? 'Host Access' : 'Member Access'}
                 </p>
               </div>
               <div className="relative">
@@ -1060,14 +1058,14 @@ export default function TenantAdminDashboard() {
                   onClick={() => setActiveTab('profile')}
                   className="w-10 h-10 lg:w-11 lg:h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white font-black text-sm shadow-lg shadow-indigo-500/20 overflow-hidden hover:scale-105 transition-transform"
                 >
-                  {user.avatar_url ? (
+                  {user?.avatar_url ? (
                     <img src={user.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
                   ) : (
-                    user.name.charAt(0).toUpperCase()
+                    user?.name?.charAt(0).toUpperCase()
                   )}
                 </button>
-                <div className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white shadow-sm ${(statuses[user.id] || 'online') === 'online' ? 'bg-emerald-500' :
-                  statuses[user.id] === 'in_meeting' ? 'bg-rose-500' : 'bg-slate-300'
+                <div className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white shadow-sm ${(user?.id ? statuses[user.id as any] : 'online') === 'online' ? 'bg-emerald-500' :
+                  (user?.id ? statuses[user.id as any] : 'offline') === 'in_meeting' ? 'bg-rose-500' : 'bg-slate-300'
                   }`} />
               </div>
             </div>
@@ -1160,6 +1158,7 @@ export default function TenantAdminDashboard() {
                   handleDeleteMeeting={handleDeleteMeeting}
                   isDeleteMeetingLoading={isDeleteMeetingLoading}
                   router={router}
+                  fetchMeetings={() => fetchMeetings(meetingsPage)}
                 />
               ) : activeTab === 'recordings' ? (
                 <RecordingsTab

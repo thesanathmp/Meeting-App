@@ -69,7 +69,7 @@ export function useNotificationSocket(options?: {
       // Join personal notification room and tenant room
       socket.emit('join-notifications', { 
         user_id: user.id,
-        tenant_id: user.tenant_id
+        tenant_id: (user as any).tenant_id || (user as any).tenantId
       });
     });
 
