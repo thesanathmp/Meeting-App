@@ -11,6 +11,7 @@ import AgoraRTC, {
 } from 'agora-rtc-react';
 import { motion } from 'framer-motion';
 import { useAuthStore } from '@/store/authStore';
+import { authenticatedFetch } from '@/lib/api';
 
 export default function ActiveCallWidgetWrapper({ activeCall, onEndCall, user }: any) {
   const [client] = useState(() => AgoraRTC.createClient({ codec: 'vp8', mode: 'rtc' }));
@@ -52,14 +53,16 @@ function ActiveCallWidget({ activeCall, onEndCall, user }: any) {
           onEndCall(0);
           return;
         }
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/calls/token`, {
+        const res = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/calls/token`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${authToken}`
-          },
           body: JSON.stringify({ channel_id: activeCall.agora_channel })
         });
+        
+        if (!res) {
+          onEndCall(0);
+          return;
+        }
+        
         const data = await res.json();
         if (data.success) {
           setAgoraToken(data.data.token);
