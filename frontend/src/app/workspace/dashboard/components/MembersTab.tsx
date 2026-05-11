@@ -69,128 +69,174 @@ export default function MembersTab({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
-            {members.map((m: any) => {
-              const colorIndex = m.name.charCodeAt(0) % colors.length;
-              return (
-                <tr key={m.id} className="group hover:bg-slate-50 transition-all duration-300">
+            {isLoading ? (
+              // Skeleton Rows
+              Array.from({ length: 5 }).map((_, i) => (
+                <tr key={`skeleton-${i}`}>
                   <td className="px-8 py-5">
                     <div className="flex items-center gap-4">
-                      <div className={`w-11 h-11 rounded-2xl ${colors[colorIndex]} flex items-center justify-center text-white text-sm font-black shadow-md`}>
-                        {m.name.charAt(0).toUpperCase()}
-                      </div>
-                      <div className="flex flex-col">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-black text-slate-800 tracking-tight">{m.name}</span>
-                          {m.id === user?.id && (
-                            <span className="text-[9px] px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 font-black uppercase tracking-widest">YOU</span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <div className={`w-1.5 h-1.5 rounded-full ${getStatusInfo(statuses[m.id] || m.status).bg}`} />
-                          <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                            {getStatusInfo(statuses[m.id] || m.status).label}
-                          </span>
-                        </div>
+                      <div className="w-11 h-11 rounded-2xl bg-slate-100 animate-pulse shadow-sm" />
+                      <div className="space-y-2">
+                        <div className="h-4 w-24 bg-slate-100 rounded-md animate-pulse" />
+                        <div className="h-2 w-16 bg-slate-100 rounded-md animate-pulse" />
                       </div>
                     </div>
                   </td>
-                  <td className="px-8 py-5 text-sm text-slate-500 font-medium">{m.email}</td>
                   <td className="px-8 py-5">
-                    <span className={`inline-flex items-center gap-2 text-[10px] px-3 py-1.5 rounded-xl font-black uppercase tracking-widest border ${m.role === 'tenant_admin'
-                        ? 'bg-indigo-50 text-indigo-600 border-indigo-100'
-                        : 'bg-slate-50 text-slate-500 border-slate-100'
-                      }`}>
-                      {m.role === 'tenant_admin' && <Shield className="w-3.5 h-3.5" />}
-                      {m.role.replace('_', ' ')}
-                    </span>
+                    <div className="h-4 w-40 bg-slate-100 rounded-md animate-pulse" />
                   </td>
-                  <td className="px-8 py-5 text-right">
-                    <div className="flex items-center justify-end gap-2 opacity-100 group-hover:opacity-100 transition-all duration-300">
-                      {m.id !== user?.id && (
-                        <button
-                          onClick={() => onStartChat(m)}
-                          className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-blue-600 hover:bg-white border border-transparent hover:border-slate-100 shadow-sm transition-all"
-                        >
-                          <MessageSquare className="w-4 h-4" />
-                        </button>
-                      )}
-                      <button
-                        onClick={() => { setEditData(m); setIsEditModalOpen(true); }}
-                        className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-indigo-600 hover:bg-white border border-transparent hover:border-slate-100 shadow-sm transition-all"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(m.id)}
-                        disabled={m.id === user?.id}
-                        className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 hover:bg-white border border-transparent hover:border-slate-100 shadow-sm transition-all disabled:opacity-20"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                  <td className="px-8 py-5">
+                    <div className="h-6 w-20 bg-slate-100 rounded-xl animate-pulse" />
+                  </td>
+                  <td className="px-8 py-5">
+                    <div className="flex justify-end gap-2">
+                      <div className="w-10 h-10 rounded-xl bg-slate-50 animate-pulse" />
+                      <div className="w-10 h-10 rounded-xl bg-slate-50 animate-pulse" />
                     </div>
                   </td>
                 </tr>
-              );
-            })}
+              ))
+            ) : (
+              members.map((m: any) => {
+                const colorIndex = m.name.charCodeAt(0) % colors.length;
+                return (
+                  <tr key={m.id} className="group hover:bg-slate-50 transition-all duration-300">
+                    <td className="px-8 py-5">
+                      <div className="flex items-center gap-4">
+                        <div className={`w-11 h-11 rounded-2xl ${colors[colorIndex]} flex items-center justify-center text-white text-sm font-black shadow-md`}>
+                          {m.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="flex flex-col">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-black text-slate-800 tracking-tight">{m.name}</span>
+                            {m.id === user?.id && (
+                              <span className="text-[9px] px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 font-black uppercase tracking-widest">YOU</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <div className={`w-1.5 h-1.5 rounded-full ${getStatusInfo(statuses[m.id] || m.status).bg}`} />
+                            <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
+                              {getStatusInfo(statuses[m.id] || m.status).label}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-8 py-5 text-sm text-slate-500 font-medium">{m.email}</td>
+                    <td className="px-8 py-5">
+                      <span className={`inline-flex items-center gap-2 text-[10px] px-3 py-1.5 rounded-xl font-black uppercase tracking-widest border ${m.role === 'tenant_admin'
+                        ? 'bg-indigo-50 text-indigo-600 border-indigo-100'
+                        : 'bg-slate-50 text-slate-500 border-slate-100'
+                        }`}>
+                        {m.role === 'tenant_admin' && <Shield className="w-3.5 h-3.5" />}
+                        {m.role.replace('_', ' ')}
+                      </span>
+                    </td>
+                    <td className="px-8 py-5 text-right">
+                      <div className="flex items-center justify-end gap-2 opacity-100 group-hover:opacity-100 transition-all duration-300">
+                        {m.id !== user?.id && (
+                          <button
+                            onClick={() => onStartChat(m)}
+                            className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-blue-600 hover:bg-white border border-transparent hover:border-slate-100 shadow-sm transition-all"
+                          >
+                            <MessageSquare className="w-4 h-4" />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => { setEditData(m); setIsEditModalOpen(true); }}
+                          className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-indigo-600 hover:bg-white border border-transparent hover:border-slate-100 shadow-sm transition-all"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(m.id)}
+                          disabled={m.id === user?.id}
+                          className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 hover:bg-white border border-transparent hover:border-slate-100 shadow-sm transition-all disabled:opacity-20"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
 
         {/* Mobile Card Layout */}
         <div className="md:hidden divide-y divide-slate-50">
-          {members.map((m: any) => {
-            const colorIndex = m.name.charCodeAt(0) % colors.length;
-            return (
-              <div key={m.id} className="p-6 flex items-center gap-4 hover:bg-slate-50 transition-colors">
-                <div className={`w-12 h-12 rounded-2xl ${colors[colorIndex]} flex items-center justify-center text-white text-base font-black shadow-lg flex-shrink-0`}>
-                  {m.name.charAt(0).toUpperCase()}
+          {isLoading ? (
+            Array.from({ length: 3 }).map((_, i) => (
+              <div key={`mob-skeleton-${i}`} className="p-6 flex items-center gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-slate-100 animate-pulse shadow-lg flex-shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-24 bg-slate-100 rounded-md animate-pulse" />
+                  <div className="h-2 w-16 bg-slate-100 rounded-md animate-pulse" />
+                  <div className="h-5 w-20 bg-slate-100 rounded-lg animate-pulse mt-2" />
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-black text-slate-800 truncate tracking-tight">{m.name}</span>
-                    {m.id === user?.id && (
-                      <span className="text-[9px] px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 font-black flex-shrink-0 tracking-widest uppercase">YOU</span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <div className={`w-1.5 h-1.5 rounded-full ${getStatusInfo(statuses[m.id] || m.status).bg}`} />
-                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                      {getStatusInfo(statuses[m.id] || m.status).label}
-                    </span>
-                  </div>
-                  <span className={`inline-flex items-center gap-1.5 text-[9px] px-2.5 py-1 rounded-lg font-black uppercase tracking-widest mt-3 border ${m.role === 'tenant_admin'
-                      ? 'bg-indigo-50 text-indigo-600 border-indigo-100'
-                      : 'bg-slate-50 text-slate-500 border-slate-100'
-                    }`}>
-                    {m.role === 'tenant_admin' && <Shield className="w-3 h-3" />}
-                    {m.role.replace('_', ' ')}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 flex-shrink-0">
-                  {m.id !== user?.id && (
-                    <button
-                      onClick={() => onStartChat(m)}
-                      className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-blue-600 hover:bg-white border border-slate-100 transition-all"
-                    >
-                      <MessageSquare className="w-4 h-4" />
-                    </button>
-                  )}
-                  <button
-                    onClick={() => { setEditData(m); setIsEditModalOpen(true); }}
-                    className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-indigo-600 hover:bg-white border border-slate-100 transition-all"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(m.id)}
-                    disabled={m.id === user?.id}
-                    className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 hover:bg-white border border-slate-100 transition-all disabled:opacity-20"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                <div className="flex gap-1">
+                   <div className="w-10 h-10 rounded-xl bg-slate-50 animate-pulse" />
+                   <div className="w-10 h-10 rounded-xl bg-slate-50 animate-pulse" />
                 </div>
               </div>
-            );
-          })}
+            ))
+          ) : (
+            members.map((m: any) => {
+              const colorIndex = m.name.charCodeAt(0) % colors.length;
+              return (
+                <div key={m.id} className="p-6 flex items-center gap-4 hover:bg-slate-50 transition-colors">
+                  <div className={`w-12 h-12 rounded-2xl ${colors[colorIndex]} flex items-center justify-center text-white text-base font-black shadow-lg flex-shrink-0`}>
+                    {m.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-black text-slate-800 truncate tracking-tight">{m.name}</span>
+                      {m.id === user?.id && (
+                        <span className="text-[9px] px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 font-black flex-shrink-0 tracking-widest uppercase">YOU</span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-1">
+                      <div className={`w-1.5 h-1.5 rounded-full ${getStatusInfo(statuses[m.id] || m.status).bg}`} />
+                      <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
+                        {getStatusInfo(statuses[m.id] || m.status).label}
+                      </span>
+                    </div>
+                    <span className={`inline-flex items-center gap-1.5 text-[9px] px-2.5 py-1 rounded-lg font-black uppercase tracking-widest mt-3 border ${m.role === 'tenant_admin'
+                      ? 'bg-indigo-50 text-indigo-600 border-indigo-100'
+                      : 'bg-slate-50 text-slate-500 border-slate-100'
+                      }`}>
+                      {m.role === 'tenant_admin' && <Shield className="w-3 h-3" />}
+                      {m.role.replace('_', ' ')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    {m.id !== user?.id && (
+                      <button
+                        onClick={() => onStartChat(m)}
+                        className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-blue-600 hover:bg-white border border-slate-100 transition-all"
+                      >
+                        <MessageSquare className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => { setEditData(m); setIsEditModalOpen(true); }}
+                      className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-indigo-600 hover:bg-white border border-slate-100 transition-all"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(m.id)}
+                      disabled={m.id === user?.id}
+                      className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 hover:bg-white border border-slate-100 transition-all disabled:opacity-20"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
 
         {members.length === 0 && !isLoading && (

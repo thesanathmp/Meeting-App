@@ -50,9 +50,9 @@ export default function BillingTab({
 
       {/* Current Plan Overview */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
-        <div className="lg:col-span-2 bg-gradient-to-br from-indigo-600 to-blue-700 border border-indigo-500/20 rounded-[2.5rem] p-8 sm:p-10 relative overflow-hidden group shadow-2xl shadow-indigo-600/20">
+        <div className="lg:col-span-2 bg-gradient-to-br from-indigo-600 to-blue-700 border border-indigo-500/20 rounded-[2.5rem] p-6 sm:p-8 md:p-10 relative overflow-hidden group shadow-2xl shadow-indigo-600/20">
           {/* Animated background elements */}
-          <div className="absolute top-0 right-0 p-10 opacity-[0.08] group-hover:scale-110 group-hover:rotate-12 transition-all duration-700">
+          <div className="absolute top-0 right-0 p-10 opacity-[0.08] group-hover:scale-110 group-hover:rotate-12 transition-all duration-700 hidden sm:block">
             <ShieldCheck className="w-56 h-56 text-white" />
           </div>
           <div className="absolute -bottom-20 -left-20 w-80 h-80 bg-white/10 rounded-full blur-3xl opacity-0 group-hover:opacity-100 transition-all duration-700" />
@@ -62,35 +62,35 @@ export default function BillingTab({
               <Sparkles className="w-3.5 h-3.5" />
               Active Subscription
             </span>
-            <h2 className="text-3xl sm:text-5xl font-black text-white mt-6 mb-3 uppercase tracking-tighter">
+            <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white mt-6 mb-3 uppercase tracking-tighter leading-tight">
               {tenantInfo?.plan_name || (currentPlanName === 'free' ? 'Starter Free' : currentPlanName === 'pro' ? 'Professional' : 'Enterprise')}
             </h2>
-            <p className="text-indigo-100 max-w-md leading-relaxed font-medium">Your workspace is currently utilizing the {tenantInfo?.plan_name || currentPlanName} tier features. Scales beautifully with your team's growth.</p>
+            <p className="text-indigo-100 max-w-md leading-relaxed font-medium text-sm sm:text-base">Your workspace is currently utilizing the {tenantInfo?.plan_name || currentPlanName} tier features. Scales beautifully with your team's growth.</p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 mt-10">
+            <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 gap-4 mt-8 sm:mt-10">
               <div className="p-5 rounded-3xl bg-white/10 border border-white/10 backdrop-blur-sm group/card hover:bg-white/15 transition-all">
                 <p className="text-[10px] font-black text-indigo-200 uppercase mb-2 tracking-[0.15em]">Capacity</p>
                 <div className="flex items-baseline gap-1">
-                  <p className="text-3xl font-black text-white">{tenantInfo?.max_participants || 10}</p>
-                  <span className="text-xs text-indigo-200 font-bold">users</span>
+                  <p className="text-2xl sm:text-3xl font-black text-white">{tenantInfo?.max_participants || 10}</p>
+                  <span className="text-[10px] text-indigo-200 font-bold">users</span>
                 </div>
-                <p className="text-[10px] text-indigo-200/60 mt-1 font-bold">per meeting</p>
+                <p className="text-[9px] text-indigo-200/60 mt-1 font-bold">per meeting</p>
               </div>
               <div className="p-5 rounded-3xl bg-white/10 border border-white/10 backdrop-blur-sm group/card hover:bg-white/15 transition-all">
                 <p className="text-[10px] font-black text-indigo-200 uppercase mb-2 tracking-[0.15em]">Duration</p>
                 <div className="flex items-baseline gap-1">
-                  <p className="text-3xl font-black text-white">{tenantInfo?.session_time_limit_mins || 60}</p>
-                  <span className="text-xs text-indigo-200 font-bold">mins</span>
+                  <p className="text-2xl sm:text-3xl font-black text-white">{tenantInfo?.session_time_limit_mins || 60}</p>
+                  <span className="text-[10px] text-indigo-200 font-bold">mins</span>
                 </div>
-                <p className="text-[10px] text-indigo-200/60 mt-1 font-bold">per session</p>
+                <p className="text-[9px] text-indigo-200/60 mt-1 font-bold">per session</p>
               </div>
               <div className="p-5 rounded-3xl bg-white/10 border border-white/10 backdrop-blur-sm group/card hover:bg-white/15 transition-all">
                 <p className="text-[10px] font-black text-indigo-200 uppercase mb-2 tracking-[0.15em]">Breakouts</p>
                 <div className="flex items-baseline gap-1">
-                  <p className="text-3xl font-black text-white">{tenantInfo?.max_breakout_rooms || 0}</p>
-                  <span className="text-xs text-indigo-200 font-bold">rooms</span>
+                  <p className="text-2xl sm:text-3xl font-black text-white">{tenantInfo?.max_breakout_rooms || 0}</p>
+                  <span className="text-[10px] text-indigo-200 font-bold">rooms</span>
                 </div>
-                <p className="text-[10px] text-indigo-200/60 mt-1 font-bold">per session</p>
+                <p className="text-[9px] text-indigo-200/60 mt-1 font-bold">per session</p>
               </div>
             </div>
           </div>
@@ -104,7 +104,7 @@ export default function BillingTab({
             </div>
             <p className="text-sm text-slate-400 font-medium">Monthly resource consumption</p>
           </div>
-          <div className="space-y-8 my-10">
+          <div className="space-y-6 sm:space-y-8 my-8 sm:my-10">
             <div className="space-y-3">
               <div className="flex justify-between items-end">
                 <div>
@@ -144,7 +144,7 @@ export default function BillingTab({
       <div className="space-y-8 pt-6">
         <div className="flex flex-col items-center text-center space-y-2 mb-10">
           <h3 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">Ready to scale up?</h3>
-          <p className="text-slate-500 font-medium max-w-xl">Choose the perfect tier for your growing organization's needs.</p>
+          <p className="text-slate-500 font-medium max-w-xl text-sm sm:text-base px-4">Choose the perfect tier for your growing organization's needs.</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
           {plans.map((plan) => {
@@ -154,7 +154,7 @@ export default function BillingTab({
             return (
               <div
                 key={plan.id}
-                className={`relative p-10 rounded-[3rem] border transition-all duration-500 flex flex-col group ${isActive
+                className={`relative p-8 sm:p-10 rounded-[2.5rem] sm:rounded-[3rem] border transition-all duration-500 flex flex-col group ${isActive
                   ? 'bg-indigo-50/50 border-indigo-200 shadow-xl shadow-indigo-500/5'
                   : isPro
                     ? 'bg-white border-slate-200 hover:border-indigo-400 hover:shadow-2xl hover:shadow-indigo-500/10'
@@ -163,7 +163,7 @@ export default function BillingTab({
               >
                 {isActive && (
                   <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-20">
-                    <span className="px-5 py-1.5 text-[10px] font-black uppercase tracking-[0.2em] bg-indigo-500 text-white rounded-full shadow-xl shadow-indigo-500/20 flex items-center gap-2 whitespace-nowrap">
+                    <span className="px-5 py-1.5 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] bg-indigo-500 text-white rounded-full shadow-xl shadow-indigo-500/20 flex items-center gap-2 whitespace-nowrap">
                       Your Current Plan
                     </span>
                   </div>
@@ -171,21 +171,21 @@ export default function BillingTab({
 
                 {!isActive && isPro && (
                   <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-20">
-                    <span className="px-5 py-1.5 text-[10px] font-black uppercase tracking-[0.2em] bg-gradient-to-r from-indigo-600 to-blue-600 text-white rounded-full shadow-xl shadow-indigo-600/25">
+                    <span className="px-5 py-1.5 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] bg-gradient-to-r from-indigo-600 to-blue-600 text-white rounded-full shadow-xl shadow-indigo-600/25">
                       Most Popular
                     </span>
                   </div>
                 )}
 
-                <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-8 transition-transform group-hover:scale-110 duration-500 ${plan.name === 'free' ? 'bg-slate-100 text-slate-400' :
+                <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center mb-6 sm:mb-8 transition-transform group-hover:scale-110 duration-500 ${plan.name === 'free' ? 'bg-slate-100 text-slate-400' :
                   plan.name === 'pro' ? 'bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-xl shadow-indigo-600/30' :
                     'bg-gradient-to-br from-blue-600 to-purple-600 text-white shadow-xl shadow-blue-600/30'
                   }`}>
-                  <Icon className="w-7 h-7" />
+                  <Icon className="w-6 h-6 sm:w-7 sm:h-7" />
                 </div>
 
-                <h4 className="text-2xl font-black text-slate-800 uppercase tracking-tighter mb-2">{plan.name}</h4>
-                <div className="flex flex-col items-baseline gap-0 mb-10">
+                <h4 className="text-xl sm:text-2xl font-black text-slate-800 uppercase tracking-tighter mb-2">{plan.name}</h4>
+                <div className="flex flex-col items-baseline gap-0 mb-8 sm:mb-10">
                   <div className="flex items-baseline gap-1">
                     <span className="text-3xl sm:text-4xl font-black text-slate-800 tracking-tighter">
                       {plan.currency === 'INR' ? '₹' : plan.currency === 'EUR' ? '€' : plan.currency === 'GBP' ? '£' : '$'}
@@ -195,7 +195,7 @@ export default function BillingTab({
                   </div>
                 </div>
 
-                <div className="space-y-5 flex-1">
+                <div className="space-y-4 sm:space-y-5 flex-1">
                   <FeatureItem label={`${plan.max_participants || 0} Seat Capacity`} active={isActive || isPro} />
                   <FeatureItem label={`${plan.max_concurrent_meetings || 0} Parallel Rooms`} active={isActive || isPro} />
                   <FeatureItem label={`${plan.max_breakout_rooms || 0} Breakout Rooms`} active={isActive || isPro} />
@@ -206,7 +206,7 @@ export default function BillingTab({
                 <button
                   disabled={isActive || isUpgrading}
                   onClick={() => onUpgrade(plan.id)}
-                  className={`group mt-12 w-full py-5 rounded-2xl font-black text-sm transition-all flex items-center justify-center gap-3 shadow-sm ${isActive
+                  className={`group mt-10 sm:mt-12 w-full py-4 sm:py-5 rounded-2xl font-black text-sm transition-all flex items-center justify-center gap-3 shadow-sm ${isActive
                     ? 'bg-indigo-100 text-indigo-600 border border-indigo-200 cursor-default'
                     : 'bg-slate-900 text-white hover:bg-slate-800 hover:shadow-xl hover:shadow-slate-900/20 active:scale-[0.98] disabled:opacity-50'
                     }`}

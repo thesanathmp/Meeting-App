@@ -152,7 +152,7 @@ export async function registerTenant(data: any) {
  * Authenticates a user and returns a JWT token.
  */
 export async function login(data: any) {
-  const { email, password } = data;
+  const { email, password, rememberMe } = data;
 
   if (!email || !password) {
     throw new Error('Email and password are required');
@@ -189,7 +189,7 @@ export async function login(data: any) {
       email: user.email,
     },
     env.JWT_SECRET,
-    { expiresIn: '1h' }
+    { expiresIn: rememberMe ? '7d' : '1h' }
   );
 
   return {

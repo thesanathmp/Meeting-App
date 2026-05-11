@@ -3,10 +3,10 @@ import { LucideIcon } from 'lucide-react';
 
 export function StatCard({ label, value, change }: { label: string, value: string, change?: string }) {
   return (
-    <div className="bg-white border border-slate-200 p-8 rounded-[2.5rem] space-y-3 shadow-[0_8px_30px_rgba(0,0,0,0.02)] transition-all hover:shadow-xl hover:shadow-indigo-500/5 hover:-translate-y-1 group">
-      <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">{label}</p>
+    <div className="bg-white border border-slate-200 p-6 sm:p-8 rounded-[2rem] sm:rounded-[2.5rem] space-y-2 sm:space-y-3 shadow-[0_8px_30px_rgba(0,0,0,0.02)] transition-all hover:shadow-xl hover:shadow-indigo-500/5 hover:-translate-y-1 group">
+      <p className="text-[9px] sm:text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">{label}</p>
       <div className="flex items-end justify-between">
-        <h3 className="text-3xl font-black text-slate-800 tracking-tighter">{value}</h3>
+        <h3 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tighter">{value}</h3>
 
       </div>
     </div>

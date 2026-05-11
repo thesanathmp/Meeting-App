@@ -140,7 +140,8 @@ export default function AuditTab() {
 
       {/* Logs List */}
       <div className="bg-white border border-slate-200 rounded-[2.5rem] shadow-[0_8px_30px_rgba(0,0,0,0.02)] overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Desktop Table View */}
+        <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/50">
@@ -220,6 +221,67 @@ export default function AuditTab() {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile Card Layout */}
+        <div className="lg:hidden divide-y divide-slate-50">
+          {isLoading ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <div key={`audit-skeleton-${i}`} className="p-6 space-y-4">
+                <div className="flex justify-between items-center">
+                  <div className="h-4 w-24 bg-slate-100 rounded animate-pulse" />
+                  <div className="h-6 w-20 bg-slate-100 rounded-lg animate-pulse" />
+                </div>
+                <div className="h-4 w-full bg-slate-100 rounded animate-pulse" />
+                <div className="h-3 w-32 bg-slate-100 rounded animate-pulse" />
+              </div>
+            ))
+          ) : filteredLogs.length > 0 ? (
+            filteredLogs.map((log) => {
+              const userName = log.user_name || 'System';
+              return (
+                <div key={log.id} className="p-6 space-y-4 hover:bg-slate-50 transition-colors">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 font-black text-xs border border-slate-200">
+                        {userName.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="text-sm font-black text-slate-800 tracking-tight">{userName}</p>
+                        <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-0.5">
+                          {new Date(log.created_at).toLocaleDateString()} • {new Date(log.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                      </div>
+                    </div>
+                    <div className={`w-8 h-8 rounded-xl border flex-shrink-0 flex items-center justify-center ${getStatusColor(log.action_type)}`}>
+                      {getIcon(log.action_type)}
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-1">
+                    <p className="text-sm text-slate-800 font-medium leading-relaxed">{log.description}</p>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[9px] font-black text-indigo-600 uppercase tracking-widest bg-indigo-50 px-1.5 py-0.5 rounded-md border border-indigo-100">
+                        {log.action_type}
+                      </span>
+                      {log.meeting_title && (
+                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate max-w-[120px]">
+                          • {log.meeting_title}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="p-16 text-center">
+              <div className="w-16 h-16 rounded-[1.5rem] bg-slate-50 border border-slate-100 flex items-center justify-center mx-auto mb-4">
+                <Shield className="w-6 h-6 text-slate-200" />
+              </div>
+              <p className="text-sm font-black text-slate-800 tracking-tight">No logs found</p>
+            </div>
+          )}
         </div>
 
         {/* Pagination Footer */}

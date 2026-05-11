@@ -120,7 +120,7 @@ export default function NotificationCenter({ onDirectMessageClick }: Notificatio
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="absolute right-0 top-14 w-[380px] sm:w-[420px] bg-white border border-slate-200 rounded-[1.5rem] shadow-2xl shadow-slate-900/10 overflow-hidden z-50"
+            className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-20 sm:top-14 sm:w-[420px] bg-white border border-slate-200 rounded-[1.5rem] shadow-2xl shadow-slate-900/10 overflow-hidden z-50"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">

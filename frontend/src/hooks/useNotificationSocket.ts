@@ -6,23 +6,11 @@ import { useAuthStore } from '@/store/authStore';
 import { useNotificationStore, Notification } from '@/store/notificationStore';
 import { usePresenceStore } from '@/store/presenceStore';
 
-// Notification sound — a subtle, short tone using Web Audio API
+// Notification sound using standard HTML5 Audio
 function playNotificationSound() {
   try {
-    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-    const oscillator = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    oscillator.connect(gain);
-    gain.connect(ctx.destination);
-
-    oscillator.frequency.setValueAtTime(880, ctx.currentTime); // A5 note
-    oscillator.type = 'sine';
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-
-    oscillator.start(ctx.currentTime);
-    oscillator.stop(ctx.currentTime + 0.3);
+    const audio = new Audio('/Notification-sound.mp3');
+    audio.play().catch(e => console.log('Audio play failed:', e));
   } catch {
     // Audio context not available — silently skip
   }
@@ -77,7 +65,7 @@ export function useNotificationSocket(options?: {
       setStatus(data.user_id, data.status);
     });
 
-    socket.on('new-notification', (notification: Notification) => {
+    socket.on('new-notification', async (notification: Notification) => {
       console.log('[Notification] Received:', notification);
       addNotification(notification);
       
@@ -88,6 +76,34 @@ export function useNotificationSocket(options?: {
       }
       
       playNotificationSound();
+
+      // Capacitor Native Notification Support
+      if (typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform()) {
+        try {
+          // Dynamically import Capacitor plugins to avoid SSR issues or missing package errors
+          const { LocalNotifications } = await import('@capacitor/local-notifications');
+          
+          const perm = await LocalNotifications.checkPermissions();
+          if (perm.display !== 'granted') {
+            await LocalNotifications.requestPermissions();
+          }
+
+          await LocalNotifications.schedule({
+            notifications: [
+              {
+                title: notification.title || 'MeetingApp Notification',
+                body: notification.description || 'You have a new update.',
+                id: Math.floor(Math.random() * 100000),
+                schedule: { at: new Date(Date.now() + 100) },
+                sound: 'default',
+                extra: notification.data
+              }
+            ]
+          });
+        } catch (error) {
+          console.warn('[Capacitor] Notification plugin not available or failed:', error);
+        }
+      }
     });
 
     socket.on('new-direct-message', (msg: any) => {

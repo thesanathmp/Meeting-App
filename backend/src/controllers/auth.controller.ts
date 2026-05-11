@@ -88,3 +88,83 @@ export async function getMe(req: AuthenticatedRequest, res: Response, next: Next
     next(error);
   }
 }
+
+/**
+ * Handles forgot password — generates a reset token and emails it.
+ */
+import crypto from 'crypto';
+import bcrypt from 'bcrypt';
+import db from '../core/database.js';
+import { sendPasswordResetEmail } from '../shared/utils/mailer.utils.js';
+
+export async function forgotPassword(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { email } = req.body;
+    if (!email) throw new Error('Email is required');
+
+    const user = await userRepository.findUserByEmail(email);
+
+    // Always return success to prevent email enumeration
+    if (!user) {
+      return res.status(200).json({
+        success: true,
+        message: 'If an account with that email exists, a password reset link has been sent.',
+      });
+    }
+
+    // Generate a secure random token
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const resetExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+    // Save the token to the user record
+    await db('users').where({ id: user.id }).update({
+      reset_password_token: resetToken,
+      reset_password_expires: resetExpires,
+    });
+
+    // Build the reset link
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const resetLink = `${frontendUrl}/reset-password?token=${resetToken}`;
+
+    // Send the email
+    await sendPasswordResetEmail(user.email, resetLink);
+
+    res.status(200).json({
+      success: true,
+      message: 'If an account with that email exists, a password reset link has been sent.',
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Handles password reset — validates token and sets new password.
+ */
+export async function resetPassword(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { token, password } = req.body;
+    if (!token || !password) throw new Error('Token and new password are required');
+
+    if (password.length < 6) throw new Error('Password must be at least 6 characters');
+
+    const user = await userRepository.findUserByResetToken(token);
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid or expired reset token. Please request a new one.',
+      });
+    }
+
+    // Hash the new password and clear the token
+    const password_hash = await bcrypt.hash(password, 10);
+    await userRepository.updateUserPassword(user.id, password_hash);
+
+    res.status(200).json({
+      success: true,
+      message: 'Password has been reset successfully. You can now log in.',
+    });
+  } catch (error) {
+    next(error);
+  }
+}

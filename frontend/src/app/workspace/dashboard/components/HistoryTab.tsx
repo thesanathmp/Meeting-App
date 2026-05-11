@@ -75,79 +75,132 @@ export default function HistoryTab({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
-            {Array.isArray(meetings) && meetings.map((meeting: any) => meeting && meeting.id && (
-              <tr key={meeting.id} className="group hover:bg-slate-50 transition-all duration-300">
-                <td className="px-8 py-5">
-                  <div className="flex items-center gap-4">
-                    <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shadow-sm group-hover:bg-white transition-colors">
-                      <Video className="w-5 h-5" />
+            {isLoading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <tr key={`history-skeleton-${i}`}>
+                   <td className="px-8 py-5">
+                    <div className="flex items-center gap-4">
+                      <div className="w-11 h-11 rounded-2xl bg-slate-100 animate-pulse" />
+                      <div className="h-4 w-32 bg-slate-100 rounded-md animate-pulse" />
                     </div>
-                    <span className="text-sm font-black text-slate-800 tracking-tight">{meeting.title}</span>
-                  </div>
-                </td>
-                <td className="px-8 py-5">
-                  <div className="flex flex-col">
-                    <span className="text-slate-800 font-bold text-sm tracking-tight">{new Date(meeting.start_time || meeting.startTime).toLocaleDateString()}</span>
-                    <span className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">{new Date(meeting.start_time || meeting.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  </div>
-                </td>
-                <td className="px-8 py-5">
-                  <div className="flex items-center gap-2 text-slate-500">
-                    <Clock className="w-4 h-4 text-slate-300" />
-                    <span className="font-bold text-sm">
-                      {Math.round((new Date(meeting.end_time || meeting.endTime).getTime() - new Date(meeting.start_time || meeting.startTime).getTime()) / 60000)} mins
-                    </span>
-                  </div>
-                </td>
-                <td className="px-8 py-5">
-                  <StatusBadge status={meeting.status} />
-                </td>
-                <td className="px-8 py-5 text-right">
-                  <div className="flex justify-end gap-2 opacity-100 group-hover:opacity-100 transition-all duration-300">
-                    <button onClick={() => handleGenerateGuestLink(meeting.id)} title="Guest Link" className="w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-slate-400 hover:text-indigo-600 hover:border-indigo-100 shadow-sm transition-all">
-                      <Lock className="w-4 h-4" />
-                    </button>
-                    <button 
-                      onClick={() => {
-                        if (meeting.status === 'live' || meeting.status === 'ended') return;
-                        setEditingMeeting({ ...meeting }); 
-                        setIsEditMeetingModalOpen(true); 
-                      }} 
-                      disabled={meeting.status === 'live' || meeting.status === 'ended'}
-                      title={meeting.status === 'live' ? "Cannot edit live meeting" : meeting.status === 'ended' ? "Historical record (read-only)" : "Edit Meeting"} 
-                      className={`w-9 h-9 flex items-center justify-center rounded-xl border transition-all shadow-sm ${
-                        meeting.status === 'live' || meeting.status === 'ended'
-                          ? 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed opacity-50'
-                          : 'bg-white border-slate-100 text-slate-400 hover:text-indigo-600 hover:border-indigo-100'
-                      }`}
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button onClick={() => handleDeleteMeeting(meeting.id)} disabled={isDeleteMeetingLoading === meeting.id} title="Delete" className="w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-slate-400 hover:text-red-600 hover:border-red-100 shadow-sm transition-all disabled:opacity-50">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                    <button 
-                      onClick={() => meeting.status !== 'ended' && router.push(`/meeting/${meeting.id}`)} 
-                      disabled={meeting.status === 'ended'}
-                      title={meeting.status === 'ended' ? "Meeting Ended" : "Enter Room"} 
-                      className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all ${
-                        meeting.status === 'ended' 
-                          ? 'bg-slate-100 text-slate-300 cursor-not-allowed' 
-                          : 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 active:scale-95'
-                      }`}
-                    >
-                      <ArrowUpRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td className="px-8 py-5">
+                    <div className="space-y-2">
+                      <div className="h-4 w-24 bg-slate-100 rounded-md animate-pulse" />
+                      <div className="h-2 w-16 bg-slate-100 rounded-md animate-pulse" />
+                    </div>
+                  </td>
+                  <td className="px-8 py-5">
+                    <div className="h-4 w-16 bg-slate-100 rounded-md animate-pulse" />
+                  </td>
+                  <td className="px-8 py-5">
+                    <div className="h-6 w-16 bg-slate-100 rounded-lg animate-pulse" />
+                  </td>
+                  <td className="px-8 py-5">
+                    <div className="flex justify-end gap-2">
+                      <div className="w-9 h-9 rounded-xl bg-slate-50 animate-pulse" />
+                      <div className="w-9 h-9 rounded-xl bg-slate-50 animate-pulse" />
+                      <div className="w-9 h-9 rounded-xl bg-slate-50 animate-pulse" />
+                    </div>
+                  </td>
+                </tr>
+              ))
+            ) : (
+              Array.isArray(meetings) && meetings.map((meeting: any) => meeting && meeting.id && (
+                <tr key={meeting.id} className="group hover:bg-slate-50 transition-all duration-300">
+                  <td className="px-8 py-5">
+                    <div className="flex items-center gap-4">
+                      <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shadow-sm group-hover:bg-white transition-colors">
+                        <Video className="w-5 h-5" />
+                      </div>
+                      <span className="text-sm font-black text-slate-800 tracking-tight">{meeting.title}</span>
+                    </div>
+                  </td>
+                  <td className="px-8 py-5">
+                    <div className="flex flex-col">
+                      <span className="text-slate-800 font-bold text-sm tracking-tight">{new Date(meeting.start_time || meeting.startTime).toLocaleDateString()}</span>
+                      <span className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">{new Date(meeting.start_time || meeting.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    </div>
+                  </td>
+                  <td className="px-8 py-5">
+                    <div className="flex items-center gap-2 text-slate-500">
+                      <Clock className="w-4 h-4 text-slate-300" />
+                      <span className="font-bold text-sm">
+                        {Math.round((new Date(meeting.end_time || meeting.endTime).getTime() - new Date(meeting.start_time || meeting.startTime).getTime()) / 60000)} mins
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-8 py-5">
+                    <StatusBadge status={meeting.status} />
+                  </td>
+                  <td className="px-8 py-5 text-right">
+                    <div className="flex justify-end gap-2 opacity-100 group-hover:opacity-100 transition-all duration-300">
+                      <button onClick={() => handleGenerateGuestLink(meeting.id)} title="Guest Link" className="w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-slate-400 hover:text-indigo-600 hover:border-indigo-100 shadow-sm transition-all">
+                        <Lock className="w-4 h-4" />
+                      </button>
+                      <button 
+                        onClick={() => {
+                          if (meeting.status === 'live' || meeting.status === 'ended') return;
+                          setEditingMeeting({ ...meeting }); 
+                          setIsEditMeetingModalOpen(true); 
+                        }} 
+                        disabled={meeting.status === 'live' || meeting.status === 'ended'}
+                        title={meeting.status === 'live' ? "Cannot edit live meeting" : meeting.status === 'ended' ? "Historical record (read-only)" : "Edit Meeting"} 
+                        className={`w-9 h-9 flex items-center justify-center rounded-xl border transition-all shadow-sm ${
+                          meeting.status === 'live' || meeting.status === 'ended'
+                            ? 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed opacity-50'
+                            : 'bg-white border-slate-100 text-slate-400 hover:text-indigo-600 hover:border-indigo-100'
+                        }`}
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => handleDeleteMeeting(meeting.id)} disabled={isDeleteMeetingLoading === meeting.id} title="Delete" className="w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-slate-400 hover:text-red-600 hover:border-red-100 shadow-sm transition-all disabled:opacity-50">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                      <button 
+                        onClick={() => meeting.status !== 'ended' && router.push(`/meeting/${meeting.id}`)} 
+                        disabled={meeting.status === 'ended'}
+                        title={meeting.status === 'ended' ? "Meeting Ended" : "Enter Room"} 
+                        className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all ${
+                          meeting.status === 'ended' 
+                            ? 'bg-slate-100 text-slate-300 cursor-not-allowed' 
+                            : 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 active:scale-95'
+                        }`}
+                      >
+                        <ArrowUpRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
 
         {/* Mobile Card Layout */}
         <div className="lg:hidden divide-y divide-slate-50">
-          {Array.isArray(meetings) && meetings.map((meeting: any) => {
+          {isLoading ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <div key={`history-skeleton-mobile-${i}`} className="p-5 space-y-4">
+                <div className="flex items-center gap-4">
+                  <div className="w-11 h-11 rounded-2xl bg-slate-100 animate-pulse flex-shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-4 w-32 bg-slate-100 rounded-md animate-pulse" />
+                    <div className="h-3 w-20 bg-slate-100 rounded-md animate-pulse" />
+                  </div>
+                  <div className="h-6 w-16 bg-slate-100 rounded-lg animate-pulse" />
+                </div>
+                <div className="flex justify-between items-center pt-2">
+                  <div className="h-4 w-20 bg-slate-100 rounded-md animate-pulse" />
+                  <div className="flex gap-2">
+                    <div className="w-9 h-9 rounded-xl bg-slate-50 animate-pulse" />
+                    <div className="w-9 h-9 rounded-xl bg-slate-50 animate-pulse" />
+                    <div className="w-9 h-9 rounded-xl bg-slate-50 animate-pulse" />
+                  </div>
+                </div>
+              </div>
+            ))
+          ) : Array.isArray(meetings) && meetings.map((meeting: any) => {
             if (!meeting || !meeting.id) return null;
             const startDate = new Date(meeting.start_time || meeting.startTime);
             const endDate = new Date(meeting.end_time || meeting.endTime);
@@ -170,13 +223,13 @@ export default function HistoryTab({
                   </div>
                   <StatusBadge status={meeting.status} />
                 </div>
-                <div className="flex items-center justify-between pt-2">
+                <div className="flex items-center justify-between pt-2 border-t border-slate-50 mt-2">
                   <div className="flex items-center gap-2 text-slate-400 font-bold">
                     <Clock className="w-3.5 h-3.5" />
-                    <span className="text-xs uppercase tracking-tighter">{durationMins} mins</span>
+                    <span className="text-[10px] uppercase tracking-widest">{durationMins} mins</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => handleGenerateGuestLink(meeting.id)} className="w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-slate-400 transition-all">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <button onClick={() => handleGenerateGuestLink(meeting.id)} title="Guest Link" className="w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-slate-400 hover:text-indigo-600 hover:border-indigo-100 transition-all shadow-sm">
                       <Lock className="w-4 h-4" />
                     </button>
                     <button 
@@ -186,24 +239,26 @@ export default function HistoryTab({
                         setIsEditMeetingModalOpen(true); 
                       }} 
                       disabled={meeting.status === 'live' || meeting.status === 'ended'}
-                      className={`w-9 h-9 flex items-center justify-center rounded-xl border transition-all ${
+                      title="Edit"
+                      className={`w-9 h-9 flex items-center justify-center rounded-xl border transition-all shadow-sm ${
                         meeting.status === 'live' || meeting.status === 'ended'
-                          ? 'bg-slate-50 text-slate-300 border-slate-100 opacity-50'
-                          : 'bg-white border-slate-100 text-slate-400'
+                          ? 'bg-slate-50 text-slate-300 border-slate-100 opacity-50 cursor-not-allowed'
+                          : 'bg-white border-slate-100 text-slate-400 hover:text-indigo-600 hover:border-indigo-100'
                       }`}
                     >
                       <Edit2 className="w-4 h-4" />
                     </button>
-                    <button onClick={() => handleDeleteMeeting(meeting.id)} disabled={isDeleteMeetingLoading === meeting.id} className="w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-red-500 transition-all disabled:opacity-50">
+                    <button onClick={() => handleDeleteMeeting(meeting.id)} disabled={isDeleteMeetingLoading === meeting.id} title="Delete" className="w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-slate-400 hover:text-red-600 hover:border-red-100 transition-all shadow-sm disabled:opacity-50">
                       <Trash2 className="w-4 h-4" />
                     </button>
                     <button 
                       onClick={() => meeting.status !== 'ended' && router.push(`/meeting/${meeting.id}`)} 
                       disabled={meeting.status === 'ended'}
-                      className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all ${
+                      title="Join"
+                      className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all shadow-sm ${
                         meeting.status === 'ended' 
                           ? 'bg-slate-100 text-slate-300 cursor-not-allowed' 
-                          : 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
+                          : 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 active:scale-95'
                       }`}
                     >
                       <ArrowUpRight className="w-4 h-4" />

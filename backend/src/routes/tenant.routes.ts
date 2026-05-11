@@ -12,6 +12,27 @@ const router = Router();
  *     description: Multi-tenant organizational management and platform scaling.
  */
 
+/**
+ * @openapi
+ * /tenants/me:
+ *   get:
+ *     summary: Retrieve current user organization details
+ *     description: Returns the organization profile, subscription plan, and operational limits for the authenticated user's tenant.
+ *     tags: [Tenants]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Organization details retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/ApiResponse'
+ *                 - type: object
+ *                   properties:
+ *                     data: { $ref: '#/components/schemas/Tenant' }
+ */
 router.get('/me', authenticate, authorize(['superadmin', 'tenant_admin']), tenantController.getMe);
 
 /**

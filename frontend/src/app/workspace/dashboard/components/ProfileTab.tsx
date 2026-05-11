@@ -173,193 +173,190 @@ export default function ProfileTab() {
         <p className="text-sm sm:text-base text-slate-500 mt-1">Manage your personal information and security preferences.</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
-        
-        {/* Left Column: Avatar & Basic Info */}
-        <div className="lg:col-span-1 space-y-6 sm:space-y-8">
-          
-          {/* Avatar Section */}
-          <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center text-center">
-            <div className="relative group cursor-pointer mb-4" onClick={() => !isUploadingAvatar && fileInputRef.current?.click()}>
-              <div className="w-32 h-32 rounded-full overflow-hidden border-4 border-white shadow-lg bg-indigo-50 flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
-                {user?.avatar_url ? (
-                  <img src={user.avatar_url} alt="Profile" className="w-full h-full object-cover" />
-                ) : (
-                  <span className="text-4xl font-bold text-indigo-300 uppercase">
-                    {user?.name?.charAt(0) || user?.email?.charAt(0)}
-                  </span>
-                )}
-                
-                {/* Upload Overlay */}
-                <div className={`absolute inset-0 bg-black/40 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 ${isUploadingAvatar ? 'opacity-100' : ''}`}>
-                  {isUploadingAvatar ? (
-                    <Loader2 className="w-8 h-8 text-white animate-spin" />
-                  ) : (
-                    <>
-                      <Camera className="w-8 h-8 text-white mb-1" />
-                      <span className="text-white text-xs font-medium">Change Photo</span>
-                    </>
-                  )}
-                </div>
-              </div>
+      {/* Centered Profile Hero */}
+      <div className="flex flex-col items-center justify-center py-6 sm:py-10 animate-in slide-in-from-top-4 duration-700">
+        <div className="relative group cursor-pointer mb-6" onClick={() => !isUploadingAvatar && fileInputRef.current?.click()}>
+          <div className="w-32 h-32 sm:w-40 sm:h-40 rounded-full overflow-hidden border-[6px] border-white shadow-2xl bg-indigo-50 flex items-center justify-center transition-all duration-500 group-hover:scale-105 group-hover:rotate-1">
+            {user?.avatar_url ? (
+              <img src={user.avatar_url} alt="Profile" className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-5xl font-black text-indigo-300 uppercase">
+                {user?.name?.charAt(0) || user?.email?.charAt(0)}
+              </span>
+            )}
+            
+            {/* Upload Overlay */}
+            <div className={`absolute inset-0 bg-black/40 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300 ${isUploadingAvatar ? 'opacity-100' : ''}`}>
+              {isUploadingAvatar ? (
+                <Loader2 className="w-10 h-10 text-white animate-spin" />
+              ) : (
+                <>
+                  <Camera className="w-10 h-10 text-white mb-2" />
+                  <span className="text-white text-xs font-bold uppercase tracking-widest">Update Photo</span>
+                </>
+              )}
             </div>
-            
-            <h3 className="text-lg font-bold text-slate-800">{user?.name}</h3>
-            <p className="text-sm text-slate-500 mb-4">{user?.role === 'tenant_admin' ? 'Workspace Admin' : user?.role}</p>
-            
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              onChange={handleFileChange} 
-              accept="image/*" 
-              className="hidden" 
-            />
-            
-            <button 
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploadingAvatar}
-              className="w-full py-2.5 px-4 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-medium text-sm rounded-xl transition-colors flex items-center justify-center gap-2"
-            >
-              <Camera className="w-4 h-4" />
-              Upload New Picture
-            </button>
+          </div>
+          <button 
+            onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}
+            className="absolute bottom-1 right-1 w-10 h-10 bg-white rounded-2xl shadow-xl border border-slate-100 flex items-center justify-center text-slate-600 hover:text-indigo-600 transition-all hover:scale-110 active:scale-95"
+          >
+            <Camera className="w-5 h-5" />
+          </button>
+        </div>
+        
+        <div className="text-center space-y-1">
+          <h3 className="text-3xl font-black text-slate-800 tracking-tight">{user?.name}</h3>
+          <div className="flex items-center justify-center gap-2">
+            <span className="text-sm font-bold text-slate-400 uppercase tracking-widest">{user?.email}</span>
+            <span className="w-1 h-1 bg-slate-300 rounded-full" />
+            <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-600 text-[10px] font-black rounded-lg border border-indigo-100 uppercase tracking-widest">
+              {user?.role?.replace('_', ' ') || 'Member'}
+            </span>
+          </div>
+        </div>
+        
+        <input 
+          type="file" 
+          ref={fileInputRef} 
+          onChange={handleFileChange} 
+          accept="image/*" 
+          className="hidden" 
+        />
+      </div>
+
+      <div className="space-y-6 sm:space-y-8 max-w-3xl mx-auto">
+        
+        {/* General Information Form */}
+        <div className="bg-white p-6 sm:p-10 rounded-[2.5rem] border border-slate-200 shadow-[0_8px_30px_rgba(0,0,0,0.02)] transition-all hover:shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
+          <div className="flex items-center gap-4 mb-8">
+            <div className="w-12 h-12 rounded-2xl bg-blue-50 flex items-center justify-center text-blue-600 shadow-sm">
+              <User className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="text-xl font-black text-slate-800 tracking-tight">General Information</h2>
+              <p className="text-sm text-slate-400 font-medium">Manage your personal organizational profile.</p>
+            </div>
           </div>
 
-        </div>
-
-        {/* Right Column: Forms */}
-        <div className="lg:col-span-2 space-y-6 sm:space-y-8">
-          
-          {/* General Information Form */}
-          <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600">
-                <User className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-bold text-slate-800">General Information</h2>
-                <p className="text-sm text-slate-500">Update your display name</p>
-              </div>
-            </div>
-
-            <form onSubmit={handleUpdateProfile} className="space-y-5">
-              <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1.5">Full Name</label>
-                <div className="relative">
-                  <User className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <form onSubmit={handleUpdateProfile} className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Full Display Name</label>
+                <div className="relative group">
+                  <User className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 group-focus-within:text-blue-600 transition-colors" />
                   <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
-                    className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                    className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold text-slate-800 focus:outline-none focus:border-blue-500/40 focus:bg-white transition-all shadow-sm"
                     placeholder="e.g. Jane Doe"
                   />
                 </div>
               </div>
               
-              <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1.5">Email Address</label>
+              <div className="space-y-2">
+                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Email Address</label>
                 <div className="relative">
-                  <Mail className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Mail className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
                   <input
                     type="email"
                     value={user?.email || ''}
                     disabled
-                    className="w-full pl-11 pr-4 py-3 bg-slate-100 border border-slate-200 rounded-xl text-sm text-slate-500 cursor-not-allowed"
+                    className="w-full pl-12 pr-4 py-4 bg-slate-100/50 border border-slate-200 rounded-2xl text-sm font-bold text-slate-500 cursor-not-allowed opacity-70"
                   />
                 </div>
-                <p className="text-xs text-slate-400 mt-1.5">Email address cannot be changed directly.</p>
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={isUpdatingProfile || name === user?.name}
-                  className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white font-medium text-sm rounded-xl transition-colors shadow-sm shadow-blue-600/20 flex items-center gap-2"
-                >
-                  {isUpdatingProfile ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-
-          {/* Security Form */}
-          <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-full bg-purple-50 flex items-center justify-center text-purple-600">
-                <Shield className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-bold text-slate-800">Security</h2>
-                <p className="text-sm text-slate-500">Update your account password</p>
               </div>
             </div>
 
-            <form onSubmit={handleChangePassword} className="space-y-5">
-              <div>
-                <label className="block text-sm font-semibold text-slate-700 mb-1.5">Current Password</label>
-                <div className="relative">
-                  <KeyRound className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <div className="pt-2 flex justify-end">
+              <button
+                type="submit"
+                disabled={isUpdatingProfile || name === user?.name}
+                className="px-8 py-4 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white font-black text-sm rounded-2xl transition-all shadow-xl shadow-slate-900/10 flex items-center gap-2.5 active:scale-95"
+              >
+                {isUpdatingProfile ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                Save Profile Updates
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Security Form */}
+        <div className="bg-white p-6 sm:p-10 rounded-[2.5rem] border border-slate-200 shadow-[0_8px_30px_rgba(0,0,0,0.02)] transition-all hover:shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
+          <div className="flex items-center gap-4 mb-8">
+            <div className="w-12 h-12 rounded-2xl bg-purple-50 flex items-center justify-center text-purple-600 shadow-sm">
+              <Shield className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="text-xl font-black text-slate-800 tracking-tight">Security & Privacy</h2>
+              <p className="text-sm text-slate-400 font-medium">Protect your account with a secure password.</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleChangePassword} className="space-y-6">
+            <div className="space-y-2">
+              <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Current Password</label>
+              <div className="relative group">
+                <KeyRound className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 group-focus-within:text-purple-600 transition-colors" />
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  required
+                  className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold text-slate-800 focus:outline-none focus:border-purple-500/40 focus:bg-white transition-all shadow-sm"
+                  placeholder="Enter current password"
+                />
+              </div>
+            </div>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">New Password</label>
+                <div className="relative group">
+                  <Lock className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 group-focus-within:text-purple-600 transition-colors" />
                   <input
                     type="password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
                     required
-                    className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition-all"
-                    placeholder="Enter current password"
+                    minLength={6}
+                    className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold text-slate-800 focus:outline-none focus:border-purple-500/40 focus:bg-white transition-all shadow-sm"
+                    placeholder="Min 6 characters"
                   />
                 </div>
               </div>
-              
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">New Password</label>
-                  <div className="relative">
-                    <Lock className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      required
-                      minLength={6}
-                      className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition-all"
-                      placeholder="At least 6 characters"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">Confirm Password</label>
-                  <div className="relative">
-                    <Lock className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      required
-                      minLength={6}
-                      className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition-all"
-                      placeholder="Repeat new password"
-                    />
-                  </div>
+              <div className="space-y-2">
+                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Confirm Password</label>
+                <div className="relative group">
+                  <Lock className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 group-focus-within:text-purple-600 transition-colors" />
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold text-slate-800 focus:outline-none focus:border-purple-500/40 focus:bg-white transition-all shadow-sm"
+                    placeholder="Repeat new password"
+                  />
                 </div>
               </div>
+            </div>
 
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={isUpdatingPassword || !currentPassword || !newPassword || !confirmPassword}
-                  className="px-6 py-2.5 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white font-medium text-sm rounded-xl transition-colors shadow-sm shadow-purple-600/20 flex items-center gap-2"
-                >
-                  {isUpdatingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shield className="w-4 h-4" />}
-                  Update Password
-                </button>
-              </div>
-            </form>
-          </div>
-
+            <div className="pt-2 flex justify-end">
+              <button
+                type="submit"
+                disabled={isUpdatingPassword || !currentPassword || !newPassword || !confirmPassword}
+                className="px-8 py-4 bg-purple-600 hover:bg-purple-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-black text-sm rounded-2xl transition-all shadow-xl shadow-purple-600/20 flex items-center gap-2.5 active:scale-95"
+              >
+                {isUpdatingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shield className="w-4 h-4" />}
+                Update Security Credentials
+              </button>
+            </div>
+          </form>
         </div>
+
       </div>
 
       {/* Cropper Modal (Rendered via Portal to escape transform/filter containment) */}

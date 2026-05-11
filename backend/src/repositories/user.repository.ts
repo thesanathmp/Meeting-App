@@ -121,3 +121,27 @@ export async function updateUserStatus(id: number, status: string) {
     })
     .returning(['id', 'status', 'last_active_at']);
 }
+
+/**
+ * Finds a user by reset token that hasn't expired.
+ */
+export async function findUserByResetToken(token: string) {
+  return db('users')
+    .where({ reset_password_token: token })
+    .andWhere('reset_password_expires', '>', db.fn.now())
+    .first();
+}
+
+/**
+ * Updates a user's password and clears their reset token.
+ */
+export async function updateUserPassword(id: number, password_hash: string) {
+  return db('users')
+    .where({ id })
+    .update({
+      password_hash,
+      reset_password_token: null,
+      reset_password_expires: null,
+      updated_at: db.fn.now(),
+    });
+}

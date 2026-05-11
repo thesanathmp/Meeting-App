@@ -61,3 +61,21 @@ export function StatCard({ label, value, change, color = 'text-slate-500', icon 
     </div>
   );
 }
+
+export function Skeleton({ className = "" }: { className?: string }) {
+  return (
+    <div className={`relative overflow-hidden bg-slate-100 rounded-xl ${className}`}>
+      <motion.div
+        animate={{
+          x: ['-100%', '100%'],
+        }}
+        transition={{
+          duration: 1.5,
+          repeat: Infinity,
+          ease: "linear",
+        }}
+        className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent"
+      />
+    </div>
+  );
+}

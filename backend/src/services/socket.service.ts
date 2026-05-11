@@ -3,6 +3,7 @@ import * as meetingService from './meeting.service.js';
 import * as meetingRepo from '../repositories/meeting.repository.js';
 import * as featureRepo from '../repositories/feature.repository.js';
 import * as userRepo from '../repositories/user.repository.js';
+import * as auditRepo from '../repositories/audit.repository.js';
 
 // Lazy import for notification service to prevent circular dependency
 let _notifService: typeof import('./notification.service.js') | null = null;
@@ -337,6 +338,17 @@ export function initSocket(server: any) {
         caller_avatar: data.caller_avatar,
         agora_channel: channel
       });
+      
+      // Audit log the call initiation
+      auditRepo.logAction({
+        actor_id: data.caller_id,
+        action: 'AUDIO_CALL_INITIATED',
+        metadata: {
+          recipient_id: data.recipient_id,
+          recipient_name: 'Team Member',
+          channel: channel
+        }
+      }).catch(err => console.error('Failed to log call initiation:', err));
     });
 
     socket.on('accept-call', (data: { caller_id: number, recipient_id: number, agora_channel: string }) => {
@@ -344,23 +356,61 @@ export function initSocket(server: any) {
         recipient_id: data.recipient_id,
         agora_channel: data.agora_channel
       });
+
+      // Audit log the call acceptance
+      auditRepo.logAction({
+        actor_id: data.recipient_id,
+        action: 'AUDIO_CALL_ACCEPTED',
+        metadata: {
+          caller_id: data.caller_id,
+          channel: data.agora_channel
+        }
+      }).catch(err => console.error('Failed to log call acceptance:', err));
     });
 
     socket.on('decline-call', (data: { caller_id: number, recipient_id: number }) => {
       io.to(`user-${data.caller_id}`).emit('call-declined', {
         recipient_id: data.recipient_id
       });
+
+      // Audit log the call decline
+      auditRepo.logAction({
+        actor_id: data.recipient_id,
+        action: 'AUDIO_CALL_DECLINED',
+        metadata: {
+          caller_id: data.caller_id
+        }
+      }).catch(err => console.error('Failed to log call decline:', err));
     });
 
     socket.on('cancel-call', (data: { caller_id: number, recipient_id: number }) => {
       io.to(`user-${data.recipient_id}`).emit('call-cancelled', {
         caller_id: data.caller_id
       });
+
+      // Audit log the call cancellation
+      auditRepo.logAction({
+        actor_id: data.caller_id,
+        action: 'AUDIO_CALL_CANCELLED',
+        metadata: {
+          recipient_id: data.recipient_id
+        }
+      }).catch(err => console.error('Failed to log call cancellation:', err));
     });
 
     socket.on('end-call', (data: { caller_id: number, recipient_id: number, duration?: number }) => {
       io.to(`user-${data.caller_id}`).emit('call-ended', { duration: data.duration, ended_by: data.caller_id });
       io.to(`user-${data.recipient_id}`).emit('call-ended', { duration: data.duration, ended_by: data.caller_id });
+
+      // Audit log the call end
+      auditRepo.logAction({
+        actor_id: data.caller_id,
+        action: 'AUDIO_CALL_ENDED',
+        metadata: {
+          recipient_id: data.recipient_id,
+          duration_seconds: data.duration
+        }
+      }).catch(err => console.error('Failed to log call end:', err));
     });
 
     /**

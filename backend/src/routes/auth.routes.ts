@@ -185,4 +185,51 @@ router.post('/login', loginUser);
  */
 router.get('/me', authenticate, getMe);
 
+import { forgotPassword, resetPassword } from '../controllers/auth.controller.js';
+
+/**
+ * @openapi
+ * /auth/forgot-password:
+ *   post:
+ *     summary: Initiate password recovery process
+ *     description: Sends a password reset link to the provided email address if it exists in the system.
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email]
+ *             properties:
+ *               email: { type: string, format: email }
+ *     responses:
+ *       200:
+ *         description: Reset email sent successfully
+ */
+router.post('/forgot-password', forgotPassword);
+
+/**
+ * @openapi
+ * /auth/reset-password:
+ *   post:
+ *     summary: Reset user password using a valid token
+ *     description: Finalizes the password recovery process by updating the password.
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [token, newPassword]
+ *             properties:
+ *               token: { type: string }
+ *               newPassword: { type: string }
+ *     responses:
+ *       200:
+ *         description: Password reset successfully
+ */
+router.post('/reset-password', resetPassword);
+
 export default router;

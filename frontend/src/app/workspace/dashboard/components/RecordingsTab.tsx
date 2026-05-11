@@ -38,32 +38,100 @@ export default function RecordingsTab({
           </h1>
           <p className="text-sm text-slate-500 mt-2 hidden sm:block font-medium">Browse and manage all meeting session recordings from your cloud storage.</p>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-3 px-5 py-3 rounded-2xl bg-white border border-slate-200 shadow-sm">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 flex items-center justify-center">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex-1 sm:flex-none flex items-center gap-3 px-4 sm:px-5 py-3 rounded-2xl bg-white border border-slate-200 shadow-sm">
+            <div className="w-8 h-8 rounded-xl bg-indigo-50 flex items-center justify-center flex-shrink-0">
               <HardDrive className="w-4 h-4 text-indigo-600" />
             </div>
-            <div className="flex flex-col">
+            <div className="flex flex-col min-w-0">
                <span className="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-none">Storage</span>
-               <span className="text-sm text-slate-800 font-black tracking-tight mt-0.5">{total} Total</span>
+               <span className="text-sm text-slate-800 font-black tracking-tight mt-0.5 truncate">{total} Total</span>
             </div>
           </div>
           <button
             onClick={() => fetchRecordings()}
-            className="group w-12 h-12 flex items-center justify-center rounded-2xl bg-white border border-slate-200 text-slate-400 hover:text-indigo-600 hover:border-indigo-100 hover:shadow-lg hover:shadow-indigo-500/5 transition-all"
+            className="group w-12 h-12 flex items-center justify-center rounded-2xl bg-white border border-slate-200 text-slate-400 hover:text-indigo-600 hover:border-indigo-100 hover:shadow-lg hover:shadow-indigo-500/5 transition-all flex-shrink-0"
             title="Refresh Library"
           >
-            <RefreshCw className="w-5 h-5 group-hover:rotate-180 transition-transform duration-500" />
+            <RefreshCw className={`w-5 h-5 ${isRecordingsLoading ? 'animate-spin' : 'group-hover:rotate-180'} transition-all duration-500`} />
           </button>
         </div>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-[2.5rem] shadow-[0_8px_30px_rgba(0,0,0,0.02)] overflow-hidden">
-        {isRecordingsLoading ? (
-          <div className="p-32 text-center bg-slate-50/30">
-            <div className="w-16 h-16 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-6" />
-            <p className="text-slate-500 text-base font-black tracking-tight">Synchronizing library...</p>
+        {isRecordingsLoading && recordings.length === 0 ? (
+          <>
+          <table className="w-full hidden lg:table">
+            <thead>
+              <tr className="border-b border-slate-100 bg-slate-50/50">
+                <th className="px-8 py-5 text-[11px] font-black text-slate-400 uppercase tracking-[0.2em]">Recording Details</th>
+                <th className="px-8 py-5 text-[11px] font-black text-slate-400 uppercase tracking-[0.2em]">Duration</th>
+                <th className="px-8 py-5 text-[11px] font-black text-slate-400 uppercase tracking-[0.2em]">Storage Size</th>
+                <th className="px-8 py-5 text-[11px] font-black text-slate-400 uppercase tracking-[0.2em]">Status</th>
+                <th className="px-8 py-5 text-[11px] font-black text-slate-400 uppercase tracking-[0.2em]">Created At</th>
+                <th className="px-8 py-5 text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <tr key={`rec-skeleton-${i}`}>
+                   <td className="px-8 py-6">
+                    <div className="flex items-center gap-4">
+                      <div className="w-14 h-10 rounded-xl bg-slate-100 animate-pulse" />
+                      <div className="space-y-2">
+                        <div className="h-4 w-32 bg-slate-100 rounded-md animate-pulse" />
+                        <div className="h-2 w-16 bg-slate-100 rounded-md animate-pulse" />
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-8 py-6">
+                    <div className="h-4 w-16 bg-slate-100 rounded-md animate-pulse" />
+                  </td>
+                  <td className="px-8 py-6">
+                    <div className="h-4 w-12 bg-slate-100 rounded-md animate-pulse" />
+                  </td>
+                  <td className="px-8 py-6">
+                    <div className="h-6 w-16 bg-slate-100 rounded-lg animate-pulse" />
+                  </td>
+                  <td className="px-8 py-6">
+                    <div className="space-y-2">
+                      <div className="h-4 w-24 bg-slate-100 rounded-md animate-pulse" />
+                      <div className="h-2 w-16 bg-slate-100 rounded-md animate-pulse" />
+                    </div>
+                  </td>
+                  <td className="px-8 py-6">
+                    <div className="flex justify-end gap-2">
+                      <div className="w-10 h-10 rounded-xl bg-slate-50 animate-pulse" />
+                      <div className="w-10 h-10 rounded-xl bg-slate-50 animate-pulse" />
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {/* Mobile Skeleton */}
+          <div className="lg:hidden divide-y divide-slate-50">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={`rec-skeleton-mobile-${i}`} className="p-6 space-y-4">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-slate-100 animate-pulse" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-4 w-32 bg-slate-100 rounded-md animate-pulse" />
+                    <div className="h-2 w-16 bg-slate-100 rounded-md animate-pulse" />
+                  </div>
+                </div>
+                <div className="flex justify-between items-center pt-2">
+                  <div className="h-4 w-24 bg-slate-100 rounded-md animate-pulse" />
+                  <div className="flex gap-2">
+                    <div className="w-9 h-9 rounded-xl bg-slate-50 animate-pulse" />
+                    <div className="w-9 h-9 rounded-xl bg-slate-50 animate-pulse" />
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
+          </>
         ) : recordings.length === 0 ? (
           <div className="p-24 text-center bg-slate-50/50">
             <div className="w-24 h-24 rounded-[3rem] bg-white border border-slate-100 flex items-center justify-center mx-auto mb-8 shadow-sm">
@@ -174,7 +242,7 @@ export default function RecordingsTab({
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-black text-slate-800 truncate tracking-tight">{rec.meeting_title || 'Meeting Recording'}</p>
-                      <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">ID: {rec.meeting_id?.slice(0, 8)}</p>
+                      <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-1">{new Date(rec.created_at).toLocaleDateString()} • {new Date(rec.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
                     </div>
                   </div>
                   <span className={`flex-shrink-0 inline-flex items-center gap-1.5 text-[10px] px-2.5 py-1.5 rounded-xl font-black uppercase tracking-widest border ${
@@ -185,17 +253,35 @@ export default function RecordingsTab({
                     {rec.status || 'unknown'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between pt-2">
-                  <div className="flex items-center gap-4 text-[11px] text-slate-400 font-bold uppercase tracking-widest">
+                <div className="flex items-center justify-between pt-2 border-t border-slate-50 mt-2">
+                  <div className="flex items-center gap-3 text-[10px] text-slate-400 font-black uppercase tracking-widest">
                     <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />{formatDuration(rec.duration_seconds)}</span>
+                    <span className="w-1 h-1 bg-slate-200 rounded-full" />
                     <span>{formatFileSize(rec.size_bytes)}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => { setActiveVideo(rec); setIsVideoModalOpen(true); }} className="w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-indigo-600 shadow-sm">
-                      <Play className="w-4 h-4 fill-current" />
+                    <button 
+                      onClick={() => { setActiveVideo(rec); setIsVideoModalOpen(true); }} 
+                      title="Play"
+                      className="w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-indigo-600 shadow-sm active:scale-95 transition-all"
+                    >
+                      <Play className="w-4.5 h-4.5 fill-current" />
                     </button>
-                    <button onClick={() => handleDeleteRecording(rec.id)} disabled={isDeletingRecording === rec.id} className="w-9 h-9 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-red-500 shadow-sm disabled:opacity-50">
-                      <Trash2 className="w-4 h-4" />
+                    {rec.storage_path && (
+                      <button 
+                        title="Download"
+                        className="w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-slate-400 shadow-sm active:scale-95 transition-all"
+                      >
+                        <Download className="w-4.5 h-4.5" />
+                      </button>
+                    )}
+                    <button 
+                      onClick={() => handleDeleteRecording(rec.id)} 
+                      disabled={isDeletingRecording === rec.id} 
+                      title="Delete"
+                      className="w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-red-500 shadow-sm disabled:opacity-50 active:scale-95 transition-all"
+                    >
+                      <Trash2 className="w-4.5 h-4.5" />
                     </button>
                   </div>
                 </div>

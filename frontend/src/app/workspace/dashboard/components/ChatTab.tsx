@@ -48,13 +48,21 @@ export default function ChatTab({
   const filteredMembers = members.filter(m => m.id !== user?.id && m.name.toLowerCase().includes(searchQuery.toLowerCase()));
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const isFirstLoad = useRef(true);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const scrollToBottom = (smooth = true) => {
+    messagesEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
   };
 
   useEffect(() => {
-    scrollToBottom();
+    if (channelMessages.length > 0) {
+      if (isFirstLoad.current) {
+        scrollToBottom(false);
+        isFirstLoad.current = false;
+      } else {
+        scrollToBottom(true);
+      }
+    }
   }, [channelMessages]);
 
   const getStatusColor = (status: string) => {
@@ -111,13 +119,30 @@ export default function ChatTab({
       {/* 2. List Sidebar */}
       <div className={`${showMobileSidebar ? 'flex' : 'hidden'} sm:flex w-full sm:w-64 lg:w-72 border-r border-slate-100 flex-col bg-slate-50 flex-shrink-0`}>
         {/* Header */}
-        <div className="p-6 border-b border-slate-100 bg-white/50 backdrop-blur-md">
-          <h3 className="font-black text-slate-800 text-sm tracking-tight uppercase tracking-[0.1em]">
-            {sidebarMode === 'channels' ? 'Channels' : 'Direct Messages'}
-          </h3>
-          <p className="text-[10px] text-slate-400 font-bold mt-1">
-            {sidebarMode === 'channels' ? `${channels.length} public streams` : `${members.length - 1} team members`}
-          </p>
+        <div className="p-4 sm:p-6 border-b border-slate-100 bg-white/50 backdrop-blur-md flex items-center justify-between">
+          <div>
+            <h3 className="font-black text-slate-800 text-sm tracking-tight uppercase tracking-[0.1em]">
+              {sidebarMode === 'channels' ? 'Channels' : 'DMs'}
+            </h3>
+            <p className="text-[10px] text-slate-400 font-bold mt-1">
+              {sidebarMode === 'channels' ? `${channels.length} Streams` : `${members.length - 1} Members`}
+            </p>
+          </div>
+          {/* Mobile Mode Switcher */}
+          <div className="flex sm:hidden bg-slate-100 p-1 rounded-xl">
+            <button 
+              onClick={() => setSidebarMode('channels')}
+              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${sidebarMode === 'channels' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-400'}`}
+            >
+              Streams
+            </button>
+            <button 
+              onClick={() => setSidebarMode('dms')}
+              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${sidebarMode === 'dms' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}
+            >
+              DMs
+            </button>
+          </div>
         </div>
 
         {/* Search List (Subtle) */}
@@ -136,7 +161,16 @@ export default function ChatTab({
 
         {/* Content List */}
         <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
-          {sidebarMode === 'channels' ? (
+          {isChatLoading ? (
+            <div className="p-2 space-y-1">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={`chat-skeleton-${i}`} className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl">
+                  <div className="w-8 h-8 rounded-xl bg-slate-100 animate-pulse flex-shrink-0" />
+                  <div className="h-4 w-32 bg-slate-100 rounded-md animate-pulse" />
+                </div>
+              ))}
+            </div>
+          ) : sidebarMode === 'channels' ? (
             <>
               {filteredChannels.map((ch) => (
                 <button
@@ -153,7 +187,7 @@ export default function ChatTab({
                   <span className="truncate tracking-tight">{ch.name}</span>
                 </button>
               ))}
-              {filteredChannels.length === 0 && !isChatLoading && (
+              {filteredChannels.length === 0 && (
                 <div className="p-8 text-center">
                   <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">No channels found</p>
                 </div>
@@ -192,18 +226,12 @@ export default function ChatTab({
                   </button>
                 );
               })}
-              {filteredMembers.length === 0 && !isChatLoading && (
+              {filteredMembers.length === 0 && (
                 <div className="p-8 text-center">
                   <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">No members found</p>
                 </div>
               )}
             </>
-          )}
-
-          {isChatLoading && (
-            <div className="flex items-center justify-center py-10">
-              <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-            </div>
           )}
         </div>
       </div>
@@ -214,18 +242,23 @@ export default function ChatTab({
           <>
             {/* Header */}
             <div className="px-6 py-5 border-b border-slate-50 flex items-center justify-between bg-white/80 backdrop-blur-xl z-10 shadow-sm">
-              <div className="flex items-center gap-4">
-                <button className="sm:hidden w-9 h-9 flex items-center justify-center rounded-xl bg-slate-50 text-slate-500" onClick={() => setShowMobileSidebar(true)}>
-                  <ChevronLeft className="w-5 h-5" />
+              <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
+                <button 
+                  className="sm:hidden w-10 h-10 flex items-center justify-center rounded-2xl bg-slate-50 text-slate-500 hover:bg-slate-100 transition-colors" 
+                  onClick={() => setShowMobileSidebar(true)}
+                >
+                  <ChevronLeft className="w-6 h-6" />
                 </button>
-                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shadow-sm ${activeChannel ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shadow-sm flex-shrink-0 ${activeChannel ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>
                   {activeChannel ? <Hash className="w-5 h-5" /> : <MessageSquare className="w-5 h-5" />}
                 </div>
-                <div>
-                  <h3 className="font-black text-slate-800 text-lg tracking-tight leading-none">
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-black text-slate-800 text-base sm:text-lg tracking-tight leading-none truncate">
                     {activeChannel ? activeChannel.name : activeDM?.name}
                   </h3>
-                  <p className="text-[10px] text-slate-400 font-black uppercase tracking-[0.15em] mt-1.5">{channelMessages.length} Messages in stream</p>
+                  <p className="text-[9px] sm:text-[10px] text-slate-400 font-black uppercase tracking-[0.15em] mt-1.5 truncate">
+                    {channelMessages.length} Messages in stream
+                  </p>
                 </div>
               </div>
               {activeDM && (
@@ -255,7 +288,7 @@ export default function ChatTab({
                       </span>
                       <span className="text-[10px] text-slate-400 font-bold uppercase">{new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
-                    <div className={`px-6 py-4 rounded-3xl text-sm max-w-[85%] sm:max-w-[70%] break-words leading-relaxed shadow-sm transition-all group-hover:shadow-md ${isOwn
+                    <div className={`px-4 sm:px-6 py-3 sm:py-4 rounded-[1.5rem] sm:rounded-3xl text-sm max-w-[90%] sm:max-w-[70%] break-words leading-relaxed shadow-sm transition-all group-hover:shadow-md ${isOwn
                       ? 'bg-indigo-600 text-white rounded-tr-md shadow-indigo-600/10 font-medium'
                       : 'bg-white text-slate-800 rounded-tl-md border border-slate-100 font-medium'
                       }`}>
@@ -282,7 +315,7 @@ export default function ChatTab({
             </div>
 
             {/* Message Input */}
-            <form onSubmit={handleSendMessage} className="px-6 py-5 bg-white border-t border-slate-50">
+            <form onSubmit={handleSendMessage} className="px-4 sm:px-6 py-4 sm:py-5 bg-white border-t border-slate-50">
               <div className="relative group">
                 <input
                   type="text"

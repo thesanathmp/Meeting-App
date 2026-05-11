@@ -24,7 +24,8 @@ import {
   User,
   ShieldAlert,
   ArrowRight,
-  ArrowUpRight
+  ArrowUpRight,
+  Phone
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -112,6 +113,7 @@ export default function TenantAdminDashboard() {
   const [activeVideo, setActiveVideo] = useState<any>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isUpgrading, setIsUpgrading] = useState(false);
+  const [isQuickCallModalOpen, setIsQuickCallModalOpen] = useState(false);
   const { statuses } = usePresenceStore();
 
   // Call States
@@ -1101,6 +1103,9 @@ export default function TenantAdminDashboard() {
                   currentUserId={user?.id}
                   role={user?.role}
                   router={router}
+                  isLoading={isMembersLoading || isMeetingsLoading}
+                  onStartAudioCall={handleStartAudioCall}
+                  onQuickCall={() => setIsQuickCallModalOpen(true)}
                 />
               ) : activeTab === 'members' ? (
                 <MembersTab
@@ -1287,7 +1292,7 @@ export default function TenantAdminDashboard() {
       {/* Schedule Meeting Modal */}
       {isScheduleModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-md p-4">
-          <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 w-full max-w-md shadow-2xl relative max-h-[90vh] flex flex-col overflow-hidden">
+          <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 w-full max-w-md shadow-2xl relative max-h-[90vh] flex flex-col">
             <button
               onClick={() => { setIsScheduleModalOpen(false); setCurrentStep(1); }}
               className="absolute top-10 right-6 w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-50 transition-all z-10"
@@ -1310,7 +1315,9 @@ export default function TenantAdminDashboard() {
               </p>
             </div>
 
-            <form onSubmit={handleScheduleMeeting} className="space-y-5 overflow-y-auto pr-2 custom-scrollbar flex-1 pb-2">
+            <div className="flex-1 overflow-y-auto custom-scrollbar -mr-4 pr-4">
+
+            <form onSubmit={handleScheduleMeeting} className="space-y-5 flex-1 pr-2 pb-2">
               {currentStep === 1 && (
                 <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
                   <div className="space-y-2">
@@ -1382,7 +1389,7 @@ export default function TenantAdminDashboard() {
                 <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
                   <div className="space-y-3">
                     <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Invite Participants</label>
-                    <div className="max-h-60 overflow-y-auto pr-2 space-y-2 custom-scrollbar">
+                    <div className="space-y-2">
                       {members.filter(m => m.id !== user.id).map((member: any) => (
                         <div
                           key={member.id}
@@ -1447,6 +1454,7 @@ export default function TenantAdminDashboard() {
                 </div>
               )}
             </form>
+            </div>
           </div>
         </div>
       )
@@ -1724,6 +1732,98 @@ export default function TenantAdminDashboard() {
                     Join Now
                   </button>
                 </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+      
+      {/* Quick Call Modal */}
+      <AnimatePresence>
+        {isQuickCallModalOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsQuickCallModalOpen(false)}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-md"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="relative w-full max-w-lg bg-white rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
+            >
+              <div className="p-8 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-600/20">
+                    <Phone className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-2xl font-black text-slate-800 tracking-tight">Quick Call</h2>
+                    <p className="text-sm text-slate-500 font-medium">Select a team member to start a call</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setIsQuickCallModalOpen(false)}
+                  className="w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-400 hover:text-slate-800 transition-all shadow-sm"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 border-b border-slate-50">
+                <div className="relative">
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Search members..."
+                    className="w-full bg-slate-100/50 border border-transparent focus:border-blue-500/20 rounded-2xl py-4 pl-12 pr-4 text-sm font-medium outline-none transition-all"
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-4 space-y-2 custom-scrollbar">
+                {members
+                  .filter(m => m.id !== user?.id && m.name.toLowerCase().includes(searchQuery.toLowerCase()))
+                  .sort((a, b) => {
+                    const statusA = statuses[a.id] || 'offline';
+                    const statusB = statuses[b.id] || 'offline';
+                    if (statusA === 'online' && statusB !== 'online') return -1;
+                    if (statusA !== 'online' && statusB === 'online') return 1;
+                    return 0;
+                  })
+                  .map((member: any) => {
+                    const status = statuses[member.id] || 'offline';
+                    return (
+                      <button
+                        key={member.id}
+                        onClick={() => {
+                          handleStartAudioCall(member);
+                          setIsQuickCallModalOpen(false);
+                        }}
+                        className="w-full flex items-center gap-4 p-4 rounded-2xl hover:bg-slate-50 border border-transparent hover:border-slate-100 transition-all group"
+                      >
+                        <div className="relative">
+                          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-base font-black shadow-sm group-hover:bg-blue-600 group-hover:text-white transition-all">
+                            {member.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${
+                            status === 'online' ? 'bg-emerald-500' : 'bg-slate-300'
+                          }`} />
+                        </div>
+                        <div className="flex-1 text-left">
+                          <p className="text-sm font-black text-slate-800 tracking-tight">{member.name}</p>
+                          <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest mt-0.5">{status}</p>
+                        </div>
+                        <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all shadow-sm">
+                          <Phone className="w-4 h-4" />
+                        </div>
+                      </button>
+                    );
+                  })}
               </div>
             </motion.div>
           </div>

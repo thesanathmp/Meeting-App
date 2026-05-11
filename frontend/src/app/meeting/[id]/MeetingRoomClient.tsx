@@ -311,7 +311,7 @@ function MeetingContent({ meetingId, user, token, router }: any) {
       console.error('Failed to notify leave:', e);
     }
     setActiveConnection(false);
-    router.push('/');
+    router.push('/workspace/dashboard');
   };
 
   const getParticipantRole = (uid: string | number) => {
