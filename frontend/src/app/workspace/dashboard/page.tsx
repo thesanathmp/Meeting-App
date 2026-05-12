@@ -2,7 +2,7 @@
 
 import { useAuthStore } from '@/store/authStore';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, Suspense } from 'react';
 import { authenticatedFetch } from '@/lib/api';
 import { toast } from 'sonner';
 import {
@@ -51,7 +51,7 @@ const IncomingCallModal = dynamic(() => import('./components/IncomingCallModal')
 const ActiveCallWidgetWrapper = dynamic(() => import('./components/ActiveCallWidget'), { ssr: false });
 const OutgoingCallWidget = dynamic(() => import('./components/OutgoingCallWidget'), { ssr: false });
 
-export default function TenantAdminDashboard() {
+function DashboardContent() {
   const { user, isAuthenticated, logout, token, tenant: tenantInfo, setTenant } = useAuthStore();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1968,5 +1968,20 @@ export default function TenantAdminDashboard() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function TenantAdminDashboard() {
+  return (
+    <Suspense fallback={
+      <div className="flex items-center justify-center min-h-screen bg-slate-50">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+          <p className="text-slate-500 font-black text-[10px] uppercase tracking-widest animate-pulse">Initializing Workspace...</p>
+        </div>
+      </div>
+    }>
+      <DashboardContent />
+    </Suspense>
   );
 }
