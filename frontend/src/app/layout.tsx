@@ -15,12 +15,43 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "Meeting App",
-  description: "Meeting App",
+import { cookies } from "next/headers";
+
+import type { Viewport } from "next";
+
+export const viewport: Viewport = {
+  themeColor: "#050505",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
 };
 
+export async function generateMetadata(): Promise<Metadata> {
+  const cookieStore = await cookies();
+  const tenantName = cookieStore.get('tenant_name')?.value;
+  
+  const baseTitle = "Meeting App";
+  const title = tenantName ? `${baseTitle} - ${decodeURIComponent(tenantName)}` : baseTitle;
+  
+  return {
+    title,
+    description: "Meeting App",
+    appleWebApp: {
+      title: "Meeting App",
+      statusBarStyle: "black-translucent",
+      capable: true,
+    },
+    icons: {
+      icon: "/favicon.ico",
+      shortcut: "/favicon.ico",
+      apple: "/apple-icon.png",
+    },
+    manifest: "/manifest.json",
+  };
+}
+
 import { AuthProvider } from "@/components/providers/AuthProvider";
+import { TitleManager } from "@/components/TitleManager";
 
 export default function RootLayout({
   children,
@@ -34,6 +65,7 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col font-sans">
         <AuthProvider>
+          <TitleManager />
           {children}
         </AuthProvider>
         <Toaster theme="dark" position="top-center" expand={true} richColors />

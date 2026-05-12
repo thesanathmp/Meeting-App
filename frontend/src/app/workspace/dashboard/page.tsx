@@ -1,8 +1,8 @@
 'use client';
 
 import { useAuthStore } from '@/store/authStore';
-import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useState, useCallback } from 'react';
 import { authenticatedFetch } from '@/lib/api';
 import { toast } from 'sonner';
 import {
@@ -25,7 +25,9 @@ import {
   ShieldAlert,
   ArrowRight,
   ArrowUpRight,
-  Phone
+  Phone,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -50,8 +52,9 @@ const ActiveCallWidgetWrapper = dynamic(() => import('./components/ActiveCallWid
 const OutgoingCallWidget = dynamic(() => import('./components/OutgoingCallWidget'), { ssr: false });
 
 export default function TenantAdminDashboard() {
-  const { user, isAuthenticated, logout, token } = useAuthStore();
+  const { user, isAuthenticated, logout, token, tenant: tenantInfo, setTenant } = useAuthStore();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [isHydrated, setIsHydrated] = useState(false);
   const [members, setMembers] = useState<any[]>([]);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
@@ -78,8 +81,27 @@ export default function TenantAdminDashboard() {
   const [searchResults, setSearchResults] = useState<{ meetings: any[], members: any[], recordings: any[] } | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
-  const [activeTab, setActiveTab] = useState<'overview' | 'members' | 'history' | 'recordings' | 'billing' | 'settings' | 'chat' | 'profile' | 'audit'>('overview');
+
+  // URL-synced tab state
+  const validTabs = ['overview', 'members', 'history', 'recordings', 'billing', 'settings', 'chat', 'profile', 'audit'] as const;
+  type TabType = typeof validTabs[number];
+  const tabFromUrl = searchParams.get('tab') as TabType | null;
+  const [activeTab, setActiveTabState] = useState<TabType>(
+    tabFromUrl && validTabs.includes(tabFromUrl) ? tabFromUrl : 'overview'
+  );
+
+  const setActiveTab = useCallback((tab: TabType) => {
+    setActiveTabState(tab);
+    const url = new URL(window.location.href);
+    if (tab === 'overview') {
+      url.searchParams.delete('tab');
+    } else {
+      url.searchParams.set('tab', tab);
+    }
+    window.history.pushState({}, '', url.toString());
+  }, []);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   // Chat State
   const [channels, setChannels] = useState<any[]>([]);
@@ -101,7 +123,6 @@ export default function TenantAdminDashboard() {
   const [meetingsPage, setMeetingsPage] = useState(1);
   const [isMeetingsLoading, setIsMeetingsLoading] = useState(false);
   const [currentPlanName, setCurrentPlanName] = useState('free'); // Default fallback
-  const [tenantInfo, setTenantInfo] = useState<any>(null);
 
   // Recordings State
   const [recordings, setRecordings] = useState<any[]>([]);
@@ -153,14 +174,14 @@ export default function TenantAdminDashboard() {
     },
     onCallAccepted: (data) => {
       if (outgoingCall) {
-         setActiveCall({
-           peer_id: outgoingCall.recipient_id,
-           peer_name: outgoingCall.recipient_name,
-           peer_avatar: outgoingCall.recipient_avatar,
-           agora_channel: data.agora_channel,
-           is_caller: true
-         });
-         setOutgoingCall(null);
+        setActiveCall({
+          peer_id: outgoingCall.recipient_id,
+          peer_name: outgoingCall.recipient_name,
+          peer_avatar: outgoingCall.recipient_avatar,
+          agora_channel: data.agora_channel,
+          is_caller: true
+        });
+        setOutgoingCall(null);
       }
     },
     onCallDeclined: (data) => {
@@ -169,8 +190,8 @@ export default function TenantAdminDashboard() {
     },
     onCallCancelled: (data) => {
       if (incomingCall?.caller_id === data.caller_id) {
-         setIncomingCall(null);
-         toast.info('Missed call');
+        setIncomingCall(null);
+        toast.info('Missed call');
       }
     },
     onCallEnded: (data) => {
@@ -181,6 +202,17 @@ export default function TenantAdminDashboard() {
 
   useEffect(() => {
     setIsHydrated(true);
+  }, []);
+
+  // Sync tab state when browser back/forward is used
+  useEffect(() => {
+    const handlePopState = () => {
+      const url = new URL(window.location.href);
+      const tab = url.searchParams.get('tab') as TabType | null;
+      setActiveTabState(tab && validTabs.includes(tab) ? tab : 'overview');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   useEffect(() => {
@@ -446,7 +478,7 @@ export default function TenantAdminDashboard() {
       if (!res) return;
       const data = await res.json();
       if (data.success) {
-        setTenantInfo(data.data);
+        setTenant(data.data);
         setCurrentPlanName(data.data.plan_name?.toLowerCase() || 'free');
       }
     } catch (err) {
@@ -741,7 +773,7 @@ export default function TenantAdminDashboard() {
       const data = await res.json();
       if (data.success && data.data?.meeting?.id) {
         const meetingId = data.data.meeting.id;
-        
+
         // 2. Send automated message with meeting link
         const meetingLink = `${window.location.origin}/meeting/${meetingId}`;
         await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/direct`, {
@@ -770,7 +802,7 @@ export default function TenantAdminDashboard() {
       recipient_name: dmUser.name,
       recipient_avatar: dmUser.avatar_url
     });
-    
+
     socketRef.current?.emit('call-user', {
       caller_id: user?.id,
       recipient_id: dmUser.id,
@@ -797,13 +829,13 @@ export default function TenantAdminDashboard() {
   return (
     <div className="flex h-screen bg-[#f8fafc] text-slate-600">
       {/* Active Audio Call / Ringing UI */}
-      <IncomingCallModal 
+      <IncomingCallModal
         incomingCall={incomingCall}
         onAccept={() => {
-          socketRef.current?.emit('accept-call', { 
-            caller_id: incomingCall.caller_id, 
-            recipient_id: user?.id, 
-            agora_channel: incomingCall.agora_channel 
+          socketRef.current?.emit('accept-call', {
+            caller_id: incomingCall.caller_id,
+            recipient_id: user?.id,
+            agora_channel: incomingCall.agora_channel
           });
           setActiveCall({
             peer_id: incomingCall.caller_id,
@@ -828,30 +860,30 @@ export default function TenantAdminDashboard() {
         }}
       />
 
-      <ActiveCallWidgetWrapper 
-        activeCall={activeCall} 
+      <ActiveCallWidgetWrapper
+        activeCall={activeCall}
         user={user}
         onEndCall={(duration: number) => {
           const safeDuration = duration || 0;
-          socketRef.current?.emit('end-call', { 
-            caller_id: activeCall.is_caller ? user?.id : activeCall.peer_id, 
-            recipient_id: activeCall.is_caller ? activeCall.peer_id : user?.id, 
-            duration: safeDuration 
+          socketRef.current?.emit('end-call', {
+            caller_id: activeCall.is_caller ? user?.id : activeCall.peer_id,
+            recipient_id: activeCall.is_caller ? activeCall.peer_id : user?.id,
+            duration: safeDuration
           });
           setActiveCall(null);
-          
+
           // Log it in DM
           authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/direct`, {
             method: 'POST',
             body: JSON.stringify({
               recipient_id: activeCall.peer_id,
-              content: `📞 Audio call ended • ${Math.floor(safeDuration/60)}m ${safeDuration%60}s`,
+              content: `📞 Audio call ended • ${Math.floor(safeDuration / 60)}m ${safeDuration % 60}s`,
               type: 'text'
             })
           }).then(() => {
             if (activeDM?.id === activeCall.peer_id) fetchDirectMessages(activeDM.id);
           });
-        }} 
+        }}
       />
 
       {/* Mobile Sidebar Overlay */}
@@ -860,23 +892,39 @@ export default function TenantAdminDashboard() {
       )}
 
       {/* Sidebar */}
-      <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-72 border-r border-slate-200 bg-white flex flex-col transition-transform duration-300 lg:translate-x-0 ${isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-600/20">
+      <aside className={`fixed lg:static inset-y-0 left-0 z-50 ${isSidebarCollapsed ? 'w-20' : 'w-72'} border-r border-slate-200 bg-white flex flex-col transition-all duration-300 lg:translate-x-0 ${isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className={`p-5 border-b border-slate-100 flex items-center ${isSidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
+          <div className="flex items-center gap-3.5 overflow-hidden">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-600/20 flex-shrink-0">
               <Building className="w-5.5 h-5.5 text-white" />
             </div>
-            <div>
-              <span className="font-black text-slate-800 tracking-tight text-base">Workspace</span>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.2em]">Dashboard</p>
-            </div>
+            {!isSidebarCollapsed && (
+              <motion.div
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                className="whitespace-nowrap"
+              >
+                <span className="font-black text-slate-800 tracking-tight text-base">Workspace</span>
+                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.2em]">Dashboard</p>
+              </motion.div>
+            )}
           </div>
           <button className="lg:hidden p-2 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-50 transition-all" onClick={() => setIsMobileSidebarOpen(false)}>
             <X className="w-5 h-5" />
           </button>
+
+          {/* Desktop Collapse Toggle */}
+          {!isSidebarCollapsed && (
+            <button
+              onClick={() => setIsSidebarCollapsed(true)}
+              className="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-50 transition-all"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        <nav className="flex-1 p-4 space-y-1.5 overflow-y-hidden">
+        <nav className={`flex-1 p-4 ${isSidebarCollapsed ? 'space-y-4' : 'space-y-1.5'} overflow-y-auto custom-scrollbar`}>
           {[
             { icon: <LayoutDashboard className="w-4.5 h-4.5" />, label: 'Overview', tab: 'overview' as const, roles: ['tenant_admin', 'host', 'member'] },
             { icon: <Users className="w-4.5 h-4.5" />, label: 'Team Members', tab: 'members' as const, roles: ['tenant_admin'] },
@@ -892,12 +940,13 @@ export default function TenantAdminDashboard() {
               icon={item.icon}
               label={item.label}
               active={activeTab === item.tab}
+              collapsed={isSidebarCollapsed}
               onClick={() => { setActiveTab(item.tab); setIsMobileSidebarOpen(false); }}
             />
           ))}
         </nav>
 
-        <div className="p-4 border-t border-slate-100">
+        <div className={`p-4 border-t border-slate-100 ${isSidebarCollapsed ? 'flex justify-center' : ''}`}>
           <button
             onClick={() => {
               setIsLoggingOut(true);
@@ -906,12 +955,13 @@ export default function TenantAdminDashboard() {
                 router.push('/sign-in');
               }, 1500);
             }}
-            className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-slate-500 hover:text-red-600 hover:bg-red-50 transition-all text-sm font-bold group"
+            title={isSidebarCollapsed ? "Log Out" : undefined}
+            className={`flex items-center gap-3 ${isSidebarCollapsed ? 'justify-center w-10 h-10 p-0 rounded-xl' : 'w-full px-4 py-3 rounded-2xl'} text-slate-500 hover:text-red-600 hover:bg-red-50 transition-all text-sm font-bold group`}
           >
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-slate-50 group-hover:bg-red-100/50 transition-colors">
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center bg-slate-50 group-hover:bg-red-100/50 transition-colors ${isSidebarCollapsed ? 'flex-shrink-0' : ''}`}>
               <LogOut className="w-4 h-4" />
             </div>
-            Log Out
+            {!isSidebarCollapsed && <span>Log Out</span>}
           </button>
         </div>
       </aside>
@@ -923,6 +973,16 @@ export default function TenantAdminDashboard() {
             <button className="lg:hidden p-2.5 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-all" onClick={() => setIsMobileSidebarOpen(true)}>
               <Menu className="w-6 h-6" />
             </button>
+
+            {/* Desktop Sidebar Toggle */}
+            {isSidebarCollapsed && (
+              <button
+                onClick={() => setIsSidebarCollapsed(false)}
+                className="hidden lg:flex p-2.5 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-all"
+              >
+                <Menu className="w-6 h-6" />
+              </button>
+            )}
 
             {/* Global Search */}
             <div className="relative hidden sm:block w-full group">
@@ -1061,7 +1121,7 @@ export default function TenantAdminDashboard() {
               <div className="relative">
                 <button
                   onClick={() => setActiveTab('profile')}
-                  className="w-10 h-10 lg:w-11 lg:h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white font-black text-sm shadow-lg shadow-indigo-500/20 overflow-hidden hover:scale-105 transition-transform"
+                  className="w-10 h-10 lg:w-11 lg:h-11 rounded-3xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center text-white font-black text-sm shadow-lg shadow-indigo-500/20 overflow-hidden hover:scale-105 transition-transform"
                 >
                   {user?.avatar_url ? (
                     <img src={user.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
@@ -1205,401 +1265,480 @@ export default function TenantAdminDashboard() {
       </main>
 
       {/* Invite Member Modal */}
-      {isInviteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-md p-4">
-          <div className="bg-white border border-slate-200 rounded-[2.5rem] p-10 w-full max-w-md shadow-2xl relative overflow-hidden">
-            <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-blue-600 to-indigo-600" />
-            <button
+      <AnimatePresence>
+        {isInviteModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
               onClick={() => setIsInviteModalOpen(false)}
-              className="absolute top-6 right-6 w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-50 transition-all"
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-md"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative bg-white border border-slate-200 rounded-[2.5rem] p-10 w-full max-w-md shadow-2xl overflow-hidden"
             >
-              <X className="w-5 h-5" />
-            </button>
-            <div className="mb-8">
-              <h2 className="text-2xl font-black text-slate-800 tracking-tight">Invite to Workspace</h2>
-              <p className="text-sm text-slate-500 mt-1">Grow your team and collaborate together.</p>
-            </div>
-
-            <form onSubmit={handleInvite} className="space-y-6">
-              <div className="space-y-2">
-                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Full Name</label>
-                <input type="text" placeholder="Alice Smith" required value={inviteData.name} onChange={e => setInviteData({ ...inviteData, name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 focus:ring-4 focus:ring-indigo-500/5 outline-none transition-all placeholder:text-slate-400 font-medium" />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Workspace ID</label>
-                <div className="flex gap-2">
-                  <input type="text" placeholder="alice.s" required value={inviteData.email_username} onChange={e => setInviteData({ ...inviteData, email_username: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all placeholder:text-slate-400 font-medium" />
-                  <div className="bg-slate-100 border border-slate-200 rounded-2xl p-4 text-[10px] text-slate-500 flex items-center shrink-0 font-black uppercase tracking-tighter">
-                    @workspace
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Temporary Password</label>
-                <input type="password" placeholder="••••••••" required value={inviteData.password} onChange={e => setInviteData({ ...inviteData, password: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all placeholder:text-slate-400 font-mono" />
-              </div>
-
-
-
-              <button type="submit" disabled={isLoading} className="w-full py-4 mt-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-black text-sm transition-all disabled:opacity-50 shadow-xl shadow-indigo-600/20 active:scale-[0.98]">
-                {isLoading ? 'Processing...' : 'Generate Account'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Member Modal */}
-      {isEditModalOpen && editData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-md p-4">
-          <div className="bg-white border border-slate-200 rounded-[2.5rem] p-10 w-full max-w-md shadow-2xl relative">
-            <button
-              onClick={() => setIsEditModalOpen(false)}
-              className="absolute top-6 right-6 w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-50 transition-all"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <div className="mb-8">
-              <h2 className="text-2xl font-black text-slate-800 tracking-tight">Configure Account</h2>
-              <p className="text-sm text-slate-500 mt-1">Update privileges for {editData.name}.</p>
-            </div>
-
-            <form onSubmit={handleEditSubmit} className="space-y-6">
-              <div className="space-y-2">
-                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Full Name</label>
-                <input type="text" required value={editData.name} onChange={e => setEditData({ ...editData, name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-medium" />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Access Role</label>
-                <select value={editData.role} onChange={e => setEditData({ ...editData, role: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-bold appearance-none">
-                  <option value="member">Workspace Member</option>
-                  <option value="host">Authorized Host</option>
-                  <option value="tenant_admin">Full Administrator</option>
-                </select>
-              </div>
-
-              <button type="submit" disabled={isEditLoading} className="w-full py-4 mt-4 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl font-black text-sm transition-all disabled:opacity-50 shadow-xl shadow-slate-900/10">
-                {isEditLoading ? 'Applying...' : 'Save Profile Changes'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Schedule Meeting Modal */}
-      {isScheduleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-md p-4">
-          <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 w-full max-w-md shadow-2xl relative max-h-[90vh] flex flex-col">
-            <button
-              onClick={() => { setIsScheduleModalOpen(false); setCurrentStep(1); }}
-              className="absolute top-10 right-6 w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-50 transition-all z-10"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {/* Stepper Indicator */}
-            <div className="flex gap-2 mb-6 px-1">
-              <div className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${currentStep >= 1 ? 'bg-indigo-600' : 'bg-slate-100'}`} />
-              <div className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${currentStep >= 2 ? 'bg-indigo-600' : 'bg-slate-100'}`} />
-            </div>
-
-            <div className="mb-6 flex-shrink-0">
-              <h2 className="text-2xl font-black text-slate-800 tracking-tight">
-                {currentStep === 1 ? 'Room Details' : 'Invite Team'}
-              </h2>
-              <p className="text-sm text-slate-500 mt-1">
-                {currentStep === 1 ? 'Set the basic configuration for your session.' : 'Select the members who should join this meeting.'}
-              </p>
-            </div>
-
-            <div className="flex-1 overflow-y-auto custom-scrollbar -mr-4 pr-4">
-
-            <form onSubmit={handleScheduleMeeting} className="space-y-5 flex-1 pr-2 pb-2">
-              {currentStep === 1 && (
-                <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
-                  <div className="space-y-2">
-                    <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Meeting Title</label>
-                    <input
-                      type="text"
-                      placeholder="Marketing Sync"
-                      required
-                      value={scheduleData.title}
-                      onChange={e => setScheduleData({ ...scheduleData, title: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-medium"
-                    />
-                  </div>
-
-                  <div className="flex bg-slate-100 rounded-2xl p-1.5 border border-slate-200">
-                    <button
-                      type="button"
-                      onClick={() => setScheduleData({ ...scheduleData, type: 'instant' })}
-                      className={`flex-1 py-3 text-xs font-black rounded-xl transition-all ${scheduleData.type === 'instant' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-                    >
-                      Instant
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setScheduleData({ ...scheduleData, type: 'scheduled' })}
-                      className={`flex-1 py-3 text-xs font-black rounded-xl transition-all ${scheduleData.type === 'scheduled' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-                    >
-                      Schedule
-                    </button>
-                  </div>
-
-                  {scheduleData.type === 'scheduled' && (
-                    <div className="space-y-2">
-                      <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Start Time</label>
-                      <input
-                        type="datetime-local"
-                        required={scheduleData.type === 'scheduled'}
-                        value={scheduleData.startTime}
-                        onChange={e => setScheduleData({ ...scheduleData, startTime: e.target.value })}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-bold [color-scheme:light]"
-                      />
-                    </div>
-                  )}
-
-                  <div className="space-y-2">
-                    <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Duration (Minutes)</label>
-                    <input
-                      type="number"
-                      min="5"
-                      required
-                      value={scheduleData.durationMinutes}
-                      onChange={e => setScheduleData({ ...scheduleData, durationMinutes: parseInt(e.target.value) || 60 })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-bold"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => { if (scheduleData.title) setCurrentStep(2); else toast.error('Please enter a meeting title'); }}
-                    className="w-full py-4 mt-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-2xl font-black text-sm transition-all shadow-xl shadow-indigo-900/10 flex items-center justify-center gap-2 group"
-                  >
-                    Next Step
-                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                  </button>
-                </div>
-              )}
-
-              {currentStep === 2 && (
-                <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
-                  <div className="space-y-3">
-                    <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Invite Participants</label>
-                    <div className="space-y-2">
-                      {members.filter(m => m.id !== user.id).map((member: any) => (
-                        <div
-                          key={member.id}
-                          onClick={() => toggleParticipant(member.id)}
-                          className={`flex items-center gap-3 p-2.5 rounded-xl border cursor-pointer transition-all ${scheduleData.participantIds.includes(member.id)
-                            ? 'bg-indigo-50 border-indigo-200 shadow-sm'
-                            : 'bg-white border-slate-100 hover:border-slate-200'
-                            }`}
-                        >
-                          <div className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all ${scheduleData.participantIds.includes(member.id)
-                            ? 'bg-indigo-600 border-indigo-600'
-                            : 'bg-white border-slate-300'
-                            }`}>
-                            {scheduleData.participantIds.includes(member.id) && (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-xs font-bold text-slate-800 truncate">{member.name}</p>
-                            <p className="text-[10px] text-slate-400 truncate">{member.email}</p>
-                          </div>
-                        </div>
-                      ))}
-                      {members.filter(m => m.id !== user.id).length === 0 && (
-                        <p className="text-xs text-slate-400 italic text-center py-4">No other workspace members to invite.</p>
-                      )}
-                    </div>
-                    <p className="text-[10px] text-slate-500 font-medium px-1">Selected: {scheduleData.participantIds.length} users</p>
-                  </div>
-
-                  {createdMeetingId && (
-                    <div className="p-5 border border-indigo-100 bg-indigo-50/50 rounded-2xl space-y-4">
-                      <div className="flex justify-between items-center">
-                        <p className="text-[10px] text-indigo-600 font-black uppercase tracking-widest">Room Ready</p>
-                        <code className="text-[11px] bg-white px-2 py-1 rounded-lg border border-indigo-100 text-slate-600 font-mono">/meeting/{createdMeetingId}</code>
-                      </div>
-                      <div className="flex gap-2">
-                        <button type="button" onClick={() => router.push(`/meeting/${createdMeetingId}`)} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl py-3 text-sm font-black transition-all shadow-lg shadow-indigo-600/20">
-                          Join Room
-                        </button>
-                        <button type="button" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/meeting/${createdMeetingId}`); toast.success('Link copied!'); }} className="px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-xl text-sm font-black transition-all">
-                          Copy
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {!createdMeetingId && (
-                    <div className="flex gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setCurrentStep(1)}
-                        className="px-6 py-4 bg-white border border-slate-200 text-slate-600 rounded-2xl font-black text-sm transition-all hover:bg-slate-50"
-                      >
-                        Back
-                      </button>
-                      <button type="submit" disabled={isScheduleLoading} className="flex-1 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-2xl font-black text-sm transition-all disabled:opacity-50 shadow-xl shadow-blue-600/20 active:scale-[0.98]">
-                        {isScheduleLoading ? 'Initializing...' : 'Create Meeting Room'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </form>
-            </div>
-          </div>
-        </div>
-      )
-      }
-
-      {/* Edit Meeting Modal */}
-      {isEditMeetingModalOpen && editingMeeting && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-md p-4">
-          <div className="bg-white border border-slate-200 rounded-[2.5rem] p-10 w-full max-w-xl shadow-2xl relative overflow-hidden">
-            <div className="mb-8">
-              <h2 className="text-2xl font-black text-slate-800 tracking-tight">Modify Session</h2>
-              <p className="text-slate-500 mt-1 text-sm">Update the details for this meeting.</p>
-            </div>
-
-            <form onSubmit={handleUpdateMeeting} className="space-y-6 relative z-10">
-              <div className="space-y-2">
-                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Meeting Title</label>
-                <input
-                  type="text"
-                  required
-                  value={editingMeeting.title}
-                  onChange={(e) => setEditingMeeting({ ...editingMeeting, title: e.target.value })}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-slate-800 focus:border-indigo-500/40 transition-all outline-none font-medium"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Description</label>
-                <textarea
-                  rows={4}
-                  placeholder="What is this session about?"
-                  value={editingMeeting.description || ''}
-                  onChange={(e) => setEditingMeeting({ ...editingMeeting, description: e.target.value })}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-slate-800 focus:border-indigo-500/40 transition-all outline-none resize-none font-medium"
-                />
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsEditMeetingModalOpen(false)}
-                  className="flex-1 py-4 rounded-2xl border border-slate-200 text-slate-600 font-black hover:bg-slate-50 transition-all text-sm"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-4 rounded-2xl bg-indigo-600 text-white font-black hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-600/20 text-sm"
-                >
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Create Channel Modal */}
-      {isCreateChannelModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
-          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-md" onClick={() => setIsCreateChannelModalOpen(false)} />
-          <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-[2.5rem] shadow-2xl p-10">
-            <div className="flex items-center gap-4 mb-8">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center shadow-lg shadow-indigo-600/20">
-                <Hash className="w-6 h-6 text-white" />
-              </div>
-              <div>
-                <h2 className="text-2xl font-black text-slate-800 tracking-tight">New Channel</h2>
-                <p className="text-slate-500 text-sm">Create a workspace-wide chat room.</p>
-              </div>
-            </div>
-
-            <form onSubmit={handleCreateChannel} className="space-y-6">
-              <div className="space-y-2">
-                <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Channel Name</label>
-                <div className="relative group">
-                  <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-600 transition-colors">
-                    <Hash className="w-4.5 h-4.5" />
-                  </div>
-                  <input
-                    required
-                    type="text"
-                    value={newChannelName}
-                    onChange={(e) => setNewChannelName(e.target.value.toLowerCase().replace(/\s+/g, '-'))}
-                    placeholder="general-sync"
-                    className="w-full bg-slate-50 border border-slate-100 focus:border-indigo-500/40 rounded-2xl pl-12 pr-5 py-4 text-slate-800 placeholder:text-slate-400 transition-all outline-none focus:ring-4 focus:ring-indigo-500/5 font-medium"
-                  />
-                </div>
-                <p className="text-[10px] text-slate-400 px-1 font-medium">Use lowercase and hyphens for a clean look.</p>
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateChannelModalOpen(false)}
-                  className="flex-1 py-4 rounded-2xl border border-slate-200 text-slate-600 font-black hover:bg-slate-50 transition-all text-sm"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreatingChannel}
-                  className="flex-1 py-4 rounded-2xl bg-indigo-600 text-white font-black hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-600/20 disabled:opacity-50 text-sm"
-                >
-                  {isCreatingChannel ? 'Creating...' : 'Launch Channel'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Video Player Modal */}
-      {isVideoModalOpen && activeVideo && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/60 backdrop-blur-xl p-4 sm:p-10">
-          <div className="relative w-full max-w-5xl aspect-video bg-black rounded-[3rem] overflow-hidden shadow-[0_30px_100px_rgba(0,0,0,0.5)] border border-white/10 group">
-            <div className="absolute top-6 right-6 z-50 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-blue-600 to-indigo-600" />
               <button
-                onClick={() => setIsVideoModalOpen(false)}
-                className="w-12 h-12 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur-xl transition-all"
+                onClick={() => setIsInviteModalOpen(false)}
+                className="absolute top-6 right-6 w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-50 transition-all"
               >
                 <X className="w-5 h-5" />
               </button>
-            </div>
-
-            <div className="absolute inset-0 flex items-center justify-center">
-              <video
-                controls
-                autoPlay
-                className="w-full h-full object-contain"
-                src="https://www.w3schools.com/html/mov_bbb.mp4"
-              />
-            </div>
-
-            <div className="absolute bottom-0 left-0 right-0 p-10 bg-gradient-to-t from-black/80 via-black/40 to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">
-              <h3 className="text-2xl font-black text-white tracking-tight mb-2">{activeVideo.meeting_title || 'Meeting Recording'}</h3>
-              <div className="flex items-center gap-3 text-slate-300 font-bold text-sm">
-                <span className="bg-white/10 px-2 py-0.5 rounded-lg border border-white/5">{new Date(activeVideo.created_at).toLocaleDateString()}</span>
-                <span className="w-1 h-1 bg-white/30 rounded-full" />
-                <span>{formatDuration(activeVideo.duration_seconds)}</span>
+              <div className="mb-8">
+                <h2 className="text-2xl font-black text-slate-800 tracking-tight">Invite to Workspace</h2>
+                <p className="text-sm text-slate-500 mt-1">Grow your team and collaborate together.</p>
               </div>
-            </div>
+
+              <form onSubmit={handleInvite} className="space-y-6">
+                <div className="space-y-2">
+                  <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Full Name</label>
+                  <input type="text" placeholder="Alice Smith" required value={inviteData.name} onChange={e => setInviteData({ ...inviteData, name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 focus:ring-4 focus:ring-indigo-500/5 outline-none transition-all placeholder:text-slate-400 font-medium" />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Workspace ID</label>
+                  <div className="flex gap-2">
+                    <input type="text" placeholder="alice.s" required value={inviteData.email_username} onChange={e => setInviteData({ ...inviteData, email_username: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all placeholder:text-slate-400 font-medium" />
+                    <div className="bg-slate-100 border border-slate-200 rounded-2xl p-4 text-[10px] text-slate-500 flex items-center shrink-0 font-black uppercase tracking-tighter">
+                      @workspace
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Temporary Password</label>
+                  <input type="password" placeholder="••••••••" required value={inviteData.password} onChange={e => setInviteData({ ...inviteData, password: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all placeholder:text-slate-400 font-mono" />
+                </div>
+
+                <button type="submit" disabled={isLoading} className="w-full py-4 mt-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-black text-sm transition-all disabled:opacity-50 shadow-xl shadow-indigo-600/20 active:scale-[0.98]">
+                  {isLoading ? 'Processing...' : 'Generate Account'}
+                </button>
+              </form>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
+      {/* Edit Member Modal */}
+      <AnimatePresence>
+        {isEditModalOpen && editData && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsEditModalOpen(false)}
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-md"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative bg-white border border-slate-200 rounded-[2.5rem] p-10 w-full max-w-md shadow-2xl overflow-hidden"
+            >
+              <button
+                onClick={() => setIsEditModalOpen(false)}
+                className="absolute top-6 right-6 w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-50 transition-all"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <div className="mb-8">
+                <h2 className="text-2xl font-black text-slate-800 tracking-tight">Configure Account</h2>
+                <p className="text-sm text-slate-500 mt-1">Update privileges for {editData.name}.</p>
+              </div>
+
+              <form onSubmit={handleEditSubmit} className="space-y-6">
+                <div className="space-y-2">
+                  <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Full Name</label>
+                  <input type="text" required value={editData.name} onChange={e => setEditData({ ...editData, name: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-medium" />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Access Role</label>
+                  <select value={editData.role} onChange={e => setEditData({ ...editData, role: e.target.value })} className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-bold appearance-none">
+                    <option value="member">Workspace Member</option>
+                    <option value="host">Authorized Host</option>
+                    <option value="tenant_admin">Full Administrator</option>
+                  </select>
+                </div>
+
+                <button type="submit" disabled={isEditLoading} className="w-full py-4 mt-4 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl font-black text-sm transition-all disabled:opacity-50 shadow-xl shadow-slate-900/10">
+                  {isEditLoading ? 'Applying...' : 'Save Profile Changes'}
+                </button>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Schedule Meeting Modal */}
+      <AnimatePresence>
+        {isScheduleModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => { setIsScheduleModalOpen(false); setCurrentStep(1); }}
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-md"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative bg-white border border-slate-200 rounded-[2.5rem] p-8 w-full max-w-md shadow-2xl relative max-h-[90vh] flex flex-col overflow-hidden"
+            >
+              <button
+                onClick={() => { setIsScheduleModalOpen(false); setCurrentStep(1); }}
+                className="absolute top-10 right-6 w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-50 transition-all z-10"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              {/* Stepper Indicator */}
+              <div className="flex gap-2 mb-6 px-1">
+                <div className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${currentStep >= 1 ? 'bg-indigo-600' : 'bg-slate-100'}`} />
+                <div className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${currentStep >= 2 ? 'bg-indigo-600' : 'bg-slate-100'}`} />
+              </div>
+
+              <div className="mb-6 flex-shrink-0">
+                <h2 className="text-2xl font-black text-slate-800 tracking-tight">
+                  {currentStep === 1 ? 'Room Details' : 'Invite Team'}
+                </h2>
+                <p className="text-sm text-slate-500 mt-1">
+                  {currentStep === 1 ? 'Set the basic configuration for your session.' : 'Select the members who should join this meeting.'}
+                </p>
+              </div>
+
+              <div className="flex-1 overflow-y-auto custom-scrollbar -mr-4 pr-4">
+
+                <form onSubmit={handleScheduleMeeting} className="space-y-5 flex-1 pr-2 pb-2">
+                  {currentStep === 1 && (
+                    <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
+                      <div className="space-y-2">
+                        <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Meeting Title</label>
+                        <input
+                          type="text"
+                          placeholder="Marketing Sync"
+                          required
+                          value={scheduleData.title}
+                          onChange={e => setScheduleData({ ...scheduleData, title: e.target.value })}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-medium"
+                        />
+                      </div>
+
+                      <div className="flex bg-slate-100 rounded-2xl p-1.5 border border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => setScheduleData({ ...scheduleData, type: 'instant' })}
+                          className={`flex-1 py-3 text-xs font-black rounded-xl transition-all ${scheduleData.type === 'instant' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                        >
+                          Instant
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setScheduleData({ ...scheduleData, type: 'scheduled' })}
+                          className={`flex-1 py-3 text-xs font-black rounded-xl transition-all ${scheduleData.type === 'scheduled' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                        >
+                          Schedule
+                        </button>
+                      </div>
+
+                      {scheduleData.type === 'scheduled' && (
+                        <div className="space-y-2">
+                          <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Start Time</label>
+                          <input
+                            type="datetime-local"
+                            required={scheduleData.type === 'scheduled'}
+                            value={scheduleData.startTime}
+                            onChange={e => setScheduleData({ ...scheduleData, startTime: e.target.value })}
+                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-bold [color-scheme:light]"
+                          />
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Duration (Minutes)</label>
+                        <input
+                          type="number"
+                          min="5"
+                          required
+                          value={scheduleData.durationMinutes}
+                          onChange={e => setScheduleData({ ...scheduleData, durationMinutes: parseInt(e.target.value) || 60 })}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-bold"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => { if (scheduleData.title) setCurrentStep(2); else toast.error('Please enter a meeting title'); }}
+                        className="w-full py-4 mt-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-2xl font-black text-sm transition-all shadow-xl shadow-indigo-900/10 flex items-center justify-center gap-2 group"
+                      >
+                        Next Step
+                        <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                      </button>
+                    </div>
+                  )}
+
+                  {currentStep === 2 && (
+                    <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
+                      <div className="space-y-3">
+                        <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Invite Participants</label>
+                        <div className="space-y-2">
+                          {members.filter(m => m.id !== user.id).map((member: any) => (
+                            <div
+                              key={member.id}
+                              onClick={() => toggleParticipant(member.id)}
+                              className={`flex items-center gap-3 p-2.5 rounded-xl border cursor-pointer transition-all ${scheduleData.participantIds.includes(member.id)
+                                ? 'bg-indigo-50 border-indigo-200 shadow-sm'
+                                : 'bg-white border-slate-100 hover:border-slate-200'
+                                }`}
+                            >
+                              <div className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all ${scheduleData.participantIds.includes(member.id)
+                                ? 'bg-indigo-600 border-indigo-600'
+                                : 'bg-white border-slate-300'
+                                }`}>
+                                {scheduleData.participantIds.includes(member.id) && (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-white" />
+                                )}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-xs font-bold text-slate-800 truncate">{member.name}</p>
+                                <p className="text-[10px] text-slate-400 truncate">{member.email}</p>
+                              </div>
+                            </div>
+                          ))}
+                          {members.filter(m => m.id !== user.id).length === 0 && (
+                            <p className="text-xs text-slate-400 italic text-center py-4">No other workspace members to invite.</p>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-slate-500 font-medium px-1">Selected: {scheduleData.participantIds.length} users</p>
+                      </div>
+
+                      {createdMeetingId && (
+                        <div className="p-5 border border-indigo-100 bg-indigo-50/50 rounded-2xl space-y-4">
+                          <div className="flex justify-between items-center">
+                            <p className="text-[10px] text-indigo-600 font-black uppercase tracking-widest">Room Ready</p>
+                            <code className="text-[11px] bg-white px-2 py-1 rounded-lg border border-indigo-100 text-slate-600 font-mono">/meeting/{createdMeetingId}</code>
+                          </div>
+                          <div className="flex gap-2">
+                            <button type="button" onClick={() => router.push(`/meeting/${createdMeetingId}`)} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl py-3 text-sm font-black transition-all shadow-lg shadow-indigo-600/20">
+                              Join Room
+                            </button>
+                            <button type="button" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/meeting/${createdMeetingId}`); toast.success('Link copied!'); }} className="px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-xl text-sm font-black transition-all">
+                              Copy
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {!createdMeetingId && (
+                        <div className="flex gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setCurrentStep(1)}
+                            className="px-6 py-4 bg-white border border-slate-200 text-slate-600 rounded-2xl font-black text-sm transition-all hover:bg-slate-50"
+                          >
+                            Back
+                          </button>
+                          <button type="submit" disabled={isScheduleLoading} className="flex-1 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-2xl font-black text-sm transition-all disabled:opacity-50 shadow-xl shadow-blue-600/20 active:scale-[0.98]">
+                            {isScheduleLoading ? 'Initializing...' : 'Create Meeting Room'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </form>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Edit Meeting Modal */}
+      <AnimatePresence>
+        {isEditMeetingModalOpen && editingMeeting && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsEditMeetingModalOpen(false)}
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-md"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative bg-white border border-slate-200 rounded-[2.5rem] p-10 w-full max-w-xl shadow-2xl overflow-hidden"
+            >
+              <div className="mb-8">
+                <h2 className="text-2xl font-black text-slate-800 tracking-tight">Modify Session</h2>
+                <p className="text-slate-500 mt-1 text-sm">Update the details for this meeting.</p>
+              </div>
+
+              <form onSubmit={handleUpdateMeeting} className="space-y-6 relative z-10">
+                <div className="space-y-2">
+                  <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Meeting Title</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingMeeting.title}
+                    onChange={(e) => setEditingMeeting({ ...editingMeeting, title: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-slate-800 focus:border-indigo-500/40 transition-all outline-none font-medium"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Description</label>
+                  <textarea
+                    rows={4}
+                    placeholder="What is this session about?"
+                    value={editingMeeting.description || ''}
+                    onChange={(e) => setEditingMeeting({ ...editingMeeting, description: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-slate-800 focus:border-indigo-500/40 transition-all outline-none resize-none font-medium"
+                  />
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditMeetingModalOpen(false)}
+                    className="flex-1 py-4 rounded-2xl border border-slate-200 text-slate-600 font-black hover:bg-slate-50 transition-all text-sm"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 py-4 rounded-2xl bg-indigo-600 text-white font-black hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-600/20 text-sm"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Create Channel Modal */}
+      <AnimatePresence>
+        {isCreateChannelModalOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsCreateChannelModalOpen(false)}
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-md"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative w-full max-w-md bg-white border border-slate-200 rounded-[2.5rem] shadow-2xl p-10 overflow-hidden"
+            >
+              <div className="flex items-center gap-4 mb-8">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center shadow-lg shadow-indigo-600/20">
+                  <Hash className="w-6 h-6 text-white" />
+                </div>
+                <div>
+                  <h2 className="text-2xl font-black text-slate-800 tracking-tight">New Channel</h2>
+                  <p className="text-slate-500 text-sm">Create a workspace-wide chat room.</p>
+                </div>
+              </div>
+
+              <form onSubmit={handleCreateChannel} className="space-y-6">
+                <div className="space-y-2">
+                  <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Channel Name</label>
+                  <div className="relative group">
+                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-600 transition-colors">
+                      <Hash className="w-4.5 h-4.5" />
+                    </div>
+                    <input
+                      required
+                      type="text"
+                      value={newChannelName}
+                      onChange={(e) => setNewChannelName(e.target.value.toLowerCase().replace(/\s+/g, '-'))}
+                      placeholder="general-sync"
+                      className="w-full bg-slate-50 border border-slate-100 focus:border-indigo-500/40 rounded-2xl pl-12 pr-5 py-4 text-slate-800 placeholder:text-slate-400 transition-all outline-none focus:ring-4 focus:ring-indigo-500/5 font-medium"
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-400 px-1 font-medium">Use lowercase and hyphens for a clean look.</p>
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateChannelModalOpen(false)}
+                    className="flex-1 py-4 rounded-2xl border border-slate-200 text-slate-600 font-black hover:bg-slate-50 transition-all text-sm"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isCreatingChannel}
+                    className="flex-1 py-4 rounded-2xl bg-indigo-600 text-white font-black hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-600/20 disabled:opacity-50 text-sm"
+                  >
+                    {isCreatingChannel ? 'Creating...' : 'Launch Channel'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Video Player Modal */}
+      <AnimatePresence>
+        {isVideoModalOpen && activeVideo && (
+          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-10">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsVideoModalOpen(false)}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-xl"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 30 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 30 }}
+              className="relative w-full max-w-5xl aspect-video bg-black rounded-[3rem] overflow-hidden shadow-[0_30px_100px_rgba(0,0,0,0.5)] border border-white/10 group"
+            >
+              <div className="absolute top-6 right-6 z-50 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button
+                  onClick={() => setIsVideoModalOpen(false)}
+                  className="w-12 h-12 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur-xl transition-all"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="absolute inset-0 flex items-center justify-center">
+                <video
+                  controls
+                  autoPlay
+                  className="w-full h-full object-contain"
+                  src="https://www.w3schools.com/html/mov_bbb.mp4"
+                />
+              </div>
+
+              <div className="absolute bottom-0 left-0 right-0 p-10 bg-gradient-to-t from-black/80 via-black/40 to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">
+                <h3 className="text-2xl font-black text-white tracking-tight mb-2">{activeVideo.meeting_title || 'Meeting Recording'}</h3>
+                <div className="flex items-center gap-3 text-slate-300 font-bold text-sm">
+                  <span className="bg-white/10 px-2 py-0.5 rounded-lg border border-white/5">{new Date(activeVideo.created_at).toLocaleDateString()}</span>
+                  <span className="w-1 h-1 bg-white/30 rounded-full" />
+                  <span>{formatDuration(activeVideo.duration_seconds)}</span>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
       {/* Logout Animation Overlay */}
       <AnimatePresence>
         {isLoggingOut && (
@@ -1737,7 +1876,7 @@ export default function TenantAdminDashboard() {
           </div>
         )}
       </AnimatePresence>
-      
+
       {/* Quick Call Modal */}
       <AnimatePresence>
         {isQuickCallModalOpen && (
@@ -1810,9 +1949,8 @@ export default function TenantAdminDashboard() {
                           <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-base font-black shadow-sm group-hover:bg-blue-600 group-hover:text-white transition-all">
                             {member.name.charAt(0).toUpperCase()}
                           </div>
-                          <div className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${
-                            status === 'online' ? 'bg-emerald-500' : 'bg-slate-300'
-                          }`} />
+                          <div className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${status === 'online' ? 'bg-emerald-500' : 'bg-slate-300'
+                            }`} />
                         </div>
                         <div className="flex-1 text-left">
                           <p className="text-sm font-black text-slate-800 tracking-tight">{member.name}</p>

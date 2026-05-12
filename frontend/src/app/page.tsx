@@ -60,41 +60,41 @@ export default function Home() {
     <div className="flex flex-col min-h-screen bg-[#050505] text-white selection:bg-blue-500/30 overflow-x-hidden relative">
       {/* Background Mesh Gradients */}
       <div className="fixed inset-0 z-0 pointer-events-none">
-        <motion.div 
-          animate={{ 
+        <motion.div
+          animate={{
             scale: [1, 1.1, 1],
             opacity: [0.1, 0.15, 0.1]
           }}
-          transition={{ 
-            duration: 10, 
-            repeat: Infinity, 
-            ease: "easeInOut" 
+          transition={{
+            duration: 10,
+            repeat: Infinity,
+            ease: "easeInOut"
           }}
-          className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-blue-600/10 blur-[120px] mix-blend-screen" 
+          className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-blue-600/10 blur-[120px] mix-blend-screen"
         />
-        <motion.div 
-          animate={{ 
+        <motion.div
+          animate={{
             scale: [1, 1.2, 1],
             opacity: [0.1, 0.12, 0.1]
           }}
-          transition={{ 
-            duration: 15, 
-            repeat: Infinity, 
-            ease: "easeInOut" 
+          transition={{
+            duration: 15,
+            repeat: Infinity,
+            ease: "easeInOut"
           }}
-          className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-purple-600/10 blur-[120px] mix-blend-screen" 
+          className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] rounded-full bg-purple-600/10 blur-[120px] mix-blend-screen"
         />
         <div className="absolute top-[40%] left-[60%] w-[30%] h-[30%] rounded-full bg-indigo-600/5 blur-[100px] mix-blend-screen" />
       </div>
 
       {/* Header */}
-      <motion.nav 
+      <motion.nav
         initial={{ y: -20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-800 bg-slate-950/50 backdrop-blur-xl sticky top-0 z-50"
       >
         <div className="flex items-center gap-2">
-          <motion.div 
+          <motion.div
             whileHover={{ rotate: 15 }}
             className="bg-blue-600 p-1.5 rounded-lg"
           >
@@ -111,7 +111,7 @@ export default function Home() {
           </div>
           {isAuthenticated ? (
             <div className="flex items-center gap-2 sm:gap-4">
-              <motion.div 
+              <motion.div
                 whileHover={{ scale: 1.05 }}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-sm font-medium"
               >
@@ -144,20 +144,20 @@ export default function Home() {
       {/* Hero Section */}
       <main className="flex-1 flex flex-col items-center justify-start pt-12 sm:pt-24 px-4 sm:px-6 relative z-10 w-full max-w-7xl mx-auto">
 
-        <motion.div 
+        <motion.div
           variants={staggerContainer}
           initial="initial"
           animate="animate"
           className="w-full text-center space-y-4 sm:space-y-6 relative mb-10 sm:mb-16"
         >
 
-          <motion.h1 
+          <motion.h1
             variants={fadeInUp}
             className="text-3xl sm:text-5xl md:text-7xl font-extrabold tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-white via-white to-slate-400 leading-[1.1]"
           >
             Video meetings for <br className="hidden sm:block" /> everyone, everywhere.
           </motion.h1>
-          <motion.p 
+          <motion.p
             variants={fadeInUp}
             className="text-base sm:text-lg md:text-xl text-slate-400 max-w-2xl mx-auto leading-relaxed"
           >
@@ -165,7 +165,7 @@ export default function Home() {
           </motion.p>
 
           {isAuthenticated ? (
-            <motion.div 
+            <motion.div
               variants={fadeInUp}
               className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-8"
             >
@@ -204,7 +204,7 @@ export default function Home() {
               </form>
             </motion.div>
           ) : (
-            <motion.div 
+            <motion.div
               variants={fadeInUp}
               className="pt-8"
             >
@@ -221,20 +221,20 @@ export default function Home() {
         </motion.div>
 
         {/* Hero Product Mockup */}
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0, y: 40 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 0.4 }}
           className="w-full max-w-6xl mt-6 sm:mt-8 mb-16 sm:mb-24"
         >
-          <motion.div 
-            animate={{ 
+          <motion.div
+            animate={{
               y: [0, -10, 0],
             }}
-            transition={{ 
-              duration: 5, 
-              repeat: Infinity, 
-              ease: "easeInOut" 
+            transition={{
+              duration: 5,
+              repeat: Infinity,
+              ease: "easeInOut"
             }}
             className="relative w-full aspect-[16/9] rounded-xl sm:rounded-[2rem] border border-white/10 bg-slate-900/50 backdrop-blur-3xl shadow-[0_0_100px_-20px_rgba(37,99,235,0.3)] overflow-hidden"
           >
@@ -257,14 +257,14 @@ export default function Home() {
         </motion.div>
 
         {/* Features Section */}
-        <motion.div 
+        <motion.div
           variants={staggerContainer}
           initial="initial"
           whileInView="animate"
           viewport={{ once: true, amount: 0.3 }}
           className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-8 w-full max-w-5xl mb-16 sm:mb-24 text-center sm:text-left"
         >
-          <motion.div 
+          <motion.div
             variants={fadeInUp}
             whileHover={{ y: -5, backgroundColor: "rgba(255, 255, 255, 0.04)" }}
             className="p-6 sm:p-8 rounded-2xl sm:rounded-3xl bg-white/[0.02] border border-white/5 transition-colors"
@@ -275,7 +275,7 @@ export default function Home() {
             <h3 className="text-lg sm:text-xl font-bold text-white mb-2 sm:mb-3">Global Connectivity</h3>
             <p className="text-sm sm:text-base text-slate-400 leading-relaxed">Join from anywhere with ultra-low latency infrastructure for modern remote teams.</p>
           </motion.div>
-          <motion.div 
+          <motion.div
             variants={fadeInUp}
             whileHover={{ y: -5, backgroundColor: "rgba(255, 255, 255, 0.04)" }}
             className="p-6 sm:p-8 rounded-2xl sm:rounded-3xl bg-white/[0.02] border border-white/5 transition-colors"
@@ -286,7 +286,7 @@ export default function Home() {
             <h3 className="text-lg sm:text-xl font-bold text-white mb-2 sm:mb-3">Enterprise Security</h3>
             <p className="text-sm sm:text-base text-slate-400 leading-relaxed">End-to-end encryption ensures your conversations stay strictly confidential.</p>
           </motion.div>
-          <motion.div 
+          <motion.div
             variants={fadeInUp}
             whileHover={{ y: -5, backgroundColor: "rgba(255, 255, 255, 0.04)" }}
             className="p-6 sm:p-8 rounded-2xl sm:rounded-3xl bg-white/[0.02] border border-white/5 transition-colors sm:col-span-2 md:col-span-1"

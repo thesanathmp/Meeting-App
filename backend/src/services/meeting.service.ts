@@ -5,6 +5,7 @@ import * as tenantRepo from '../repositories/tenant.repository.js';
 import * as userRepo from '../repositories/user.repository.js';
 import * as guestInviteRepo from '../repositories/guest_invite.repository.js';
 import { generateRtcToken } from '../shared/utils/agora.utils.js';
+import { NotFoundError, ForbiddenError, BadRequestError } from '../shared/errors/app-error.js';
 import * as notificationService from './notification.service.js';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
@@ -176,7 +177,7 @@ export async function logModerationAction(meetingId: string, actorId: number, ac
  */
 export async function getMeetingDetails(id: string) {
   const meeting = await meetingRepo.findMeetingById(id);
-  if (!meeting) throw new Error('Meeting not found');
+  if (!meeting) throw new NotFoundError('Meeting Unavailable');
   
   const tenant = await tenantRepo.getTenantWithPlan(meeting.tenant_id);
   const participants = await meetingRepo.getMeetingParticipants(id);

@@ -14,11 +14,12 @@ export function FeatureItem({ label, active = true }: { label: string, active?: 
   );
 }
 
-export function NavItem({ icon, label, active = false, onClick }: { icon: React.ReactNode, label: string, active?: boolean, onClick?: () => void }) {
+export function NavItem({ icon, label, active = false, onClick, collapsed = false }: { icon: React.ReactNode, label: string, active?: boolean, onClick?: () => void, collapsed?: boolean }) {
   return (
     <button
       onClick={onClick}
-      className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 font-bold text-sm group relative overflow-hidden ${active
+      title={collapsed ? label : undefined}
+      className={`w-full flex items-center ${collapsed ? 'justify-center px-2' : 'gap-3 px-4'} py-3 rounded-2xl transition-all duration-300 font-bold text-sm group relative overflow-hidden ${active
         ? 'text-blue-600 shadow-[0_4px_12px_rgba(37,99,235,0.08)]'
         : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
       }`}>
@@ -36,10 +37,18 @@ export function NavItem({ icon, label, active = false, onClick }: { icon: React.
           />
         </>
       )}
-      <span className={`relative z-10 ${active ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-600'} transition-colors duration-300`}>
+      <span className={`relative z-10 ${active ? 'text-blue-600' : 'text-slate-400 group-hover:text-blue-600'} transition-colors duration-300 flex-shrink-0`}>
         {icon}
       </span>
-      <span className="relative z-10 tracking-tight">{label}</span>
+      {!collapsed && (
+        <motion.span 
+          initial={{ opacity: 0, x: -10 }}
+          animate={{ opacity: 1, x: 0 }}
+          className="relative z-10 tracking-tight whitespace-nowrap"
+        >
+          {label}
+        </motion.span>
+      )}
     </button>
   );
 }

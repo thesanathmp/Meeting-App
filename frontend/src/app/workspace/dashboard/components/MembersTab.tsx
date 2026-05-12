@@ -103,8 +103,12 @@ export default function MembersTab({
                   <tr key={m.id} className="group hover:bg-slate-50 transition-all duration-300">
                     <td className="px-8 py-5">
                       <div className="flex items-center gap-4">
-                        <div className={`w-11 h-11 rounded-2xl ${colors[colorIndex]} flex items-center justify-center text-white text-sm font-black shadow-md`}>
-                          {m.name.charAt(0).toUpperCase()}
+                        <div className={`w-11 h-11 rounded-2xl ${colors[colorIndex]} flex items-center justify-center text-white text-sm font-black shadow-md overflow-hidden`}>
+                          {m.avatar_url ? (
+                            <img src={m.avatar_url} alt={m.name} className="w-full h-full object-cover" />
+                          ) : (
+                            m.name.charAt(0).toUpperCase()
+                          )}
                         </div>
                         <div className="flex flex-col">
                           <div className="flex items-center gap-2">
@@ -176,8 +180,8 @@ export default function MembersTab({
                   <div className="h-5 w-20 bg-slate-100 rounded-lg animate-pulse mt-2" />
                 </div>
                 <div className="flex gap-1">
-                   <div className="w-10 h-10 rounded-xl bg-slate-50 animate-pulse" />
-                   <div className="w-10 h-10 rounded-xl bg-slate-50 animate-pulse" />
+                  <div className="w-10 h-10 rounded-xl bg-slate-50 animate-pulse" />
+                  <div className="w-10 h-10 rounded-xl bg-slate-50 animate-pulse" />
                 </div>
               </div>
             ))
@@ -186,12 +190,16 @@ export default function MembersTab({
               const colorIndex = m.name.charCodeAt(0) % colors.length;
               return (
                 <div key={m.id} className="p-6 flex items-center gap-4 hover:bg-slate-50 transition-colors">
-                  <div className={`w-12 h-12 rounded-2xl ${colors[colorIndex]} flex items-center justify-center text-white text-base font-black shadow-lg flex-shrink-0`}>
-                    {m.name.charAt(0).toUpperCase()}
+                  <div className={`w-12 h-12 rounded-2xl ${colors[colorIndex]} flex items-center justify-center text-white text-base font-black shadow-lg flex-shrink-0 overflow-hidden`}>
+                    {m.avatar_url ? (
+                      <img src={m.avatar_url} alt={m.name} className="w-full h-full object-cover" />
+                    ) : (
+                      m.name.charAt(0).toUpperCase()
+                    )}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-black text-slate-800 truncate tracking-tight">{m.name}</span>
+                      <span className="text-sm font-black text-slate-800 truncate tracking-tight">{m.id === user?.id ? 'You' : m.name}</span>
                       {m.id === user?.id && (
                         <span className="text-[9px] px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 font-black flex-shrink-0 tracking-widest uppercase">YOU</span>
                       )}
@@ -261,7 +269,7 @@ export default function MembersTab({
             <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest">
               Showing <span className="text-slate-800">{(currentPage - 1) * 10 + 1} - {Math.min(currentPage * 10, total)}</span> of <span className="text-slate-800">{total}</span> members
             </p>
-            
+
             {total > 10 && (
               <div className="flex items-center gap-2">
                 <button
@@ -271,7 +279,7 @@ export default function MembersTab({
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
-                
+
                 <div className="flex items-center gap-1">
                   {(() => {
                     const totalPages = Math.ceil(total / 10);
@@ -294,11 +302,10 @@ export default function MembersTab({
                           key={p}
                           onClick={() => onPageChange(p as number)}
                           disabled={isLoading}
-                          className={`w-10 h-10 rounded-xl text-[11px] font-black transition-all ${
-                            currentPage === p
+                          className={`w-10 h-10 rounded-xl text-[11px] font-black transition-all ${currentPage === p
                               ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
                               : 'bg-white border border-slate-200 text-slate-400 hover:text-slate-800 hover:border-slate-300'
-                          }`}
+                            }`}
                         >
                           {p}
                         </button>

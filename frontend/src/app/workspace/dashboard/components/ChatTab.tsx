@@ -130,13 +130,13 @@ export default function ChatTab({
           </div>
           {/* Mobile Mode Switcher */}
           <div className="flex sm:hidden bg-slate-100 p-1 rounded-xl">
-            <button 
+            <button
               onClick={() => setSidebarMode('channels')}
               className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${sidebarMode === 'channels' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-400'}`}
             >
               Streams
             </button>
-            <button 
+            <button
               onClick={() => setSidebarMode('dms')}
               className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${sidebarMode === 'dms' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}
             >
@@ -149,12 +149,12 @@ export default function ChatTab({
         <div className="px-4 py-3">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-            <input 
-              type="text" 
-              placeholder="Search..." 
+            <input
+              type="text"
+              placeholder="Search..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-100/50 border border-transparent focus:border-slate-200 rounded-xl py-2 pl-9 pr-4 text-[11px] font-medium outline-none transition-all" 
+              className="w-full bg-slate-100/50 border border-transparent focus:border-slate-200 rounded-xl py-2 pl-9 pr-4 text-[11px] font-medium outline-none transition-all"
             />
           </div>
         </div>
@@ -209,8 +209,12 @@ export default function ChatTab({
                       }`}
                   >
                     <div className="relative">
-                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-black shadow-sm ${isActive ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 text-slate-400 group-hover:bg-blue-50 group-hover:text-blue-600'}`}>
-                        {m.name.charAt(0).toUpperCase()}
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-black shadow-sm overflow-hidden ${isActive ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 text-slate-400 group-hover:bg-blue-50 group-hover:text-blue-600'}`}>
+                        {m.avatar_url ? (
+                          <img src={m.avatar_url} alt={m.name} className="w-full h-full object-cover" />
+                        ) : (
+                          m.name.charAt(0).toUpperCase()
+                        )}
                       </div>
                       <div className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-slate-50 ${getStatusColor(status)}`} />
                     </div>
@@ -243,14 +247,20 @@ export default function ChatTab({
             {/* Header */}
             <div className="px-6 py-5 border-b border-slate-50 flex items-center justify-between bg-white/80 backdrop-blur-xl z-10 shadow-sm">
               <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
-                <button 
-                  className="sm:hidden w-10 h-10 flex items-center justify-center rounded-2xl bg-slate-50 text-slate-500 hover:bg-slate-100 transition-colors" 
+                <button
+                  className="sm:hidden w-10 h-10 flex items-center justify-center rounded-2xl bg-slate-50 text-slate-500 hover:bg-slate-100 transition-colors"
                   onClick={() => setShowMobileSidebar(true)}
                 >
                   <ChevronLeft className="w-6 h-6" />
                 </button>
-                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shadow-sm flex-shrink-0 ${activeChannel ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>
-                  {activeChannel ? <Hash className="w-5 h-5" /> : <MessageSquare className="w-5 h-5" />}
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shadow-sm flex-shrink-0 overflow-hidden ${activeChannel ? 'bg-indigo-50 text-indigo-600' : 'bg-blue-50 text-blue-600'}`}>
+                  {activeChannel ? (
+                    <Hash className="w-5 h-5" />
+                  ) : activeDM?.avatar_url ? (
+                    <img src={activeDM.avatar_url} alt={activeDM.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <MessageSquare className="w-5 h-5" />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="font-black text-slate-800 text-base sm:text-lg tracking-tight leading-none truncate">
@@ -307,7 +317,7 @@ export default function ChatTab({
                   <div className="w-20 h-20 rounded-[2.5rem] bg-indigo-50 border border-indigo-100 flex items-center justify-center mb-6 shadow-sm">
                     <MessageSquare className="w-9 h-9 text-indigo-400" />
                   </div>
-                  <p className="text-xl font-black text-slate-800 tracking-tight">No transmissions yet</p>
+                  <p className="text-xl font-black text-slate-800 tracking-tight">No messages yet</p>
                   <p className="text-sm text-slate-400 mt-2 font-medium">Initiate the first message in <span className={`${activeChannel ? 'text-indigo-600' : 'text-blue-600'} font-black`}>{activeChannel ? `#${activeChannel.name}` : activeDM?.name}</span> to begin collaboration.</p>
                 </div>
               )}
@@ -322,7 +332,7 @@ export default function ChatTab({
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   placeholder={`Send a message to ${activeChannel ? `#${activeChannel.name}` : activeDM?.name}...`}
-                  className={`w-full bg-slate-50 border border-slate-200 focus:border-${activeChannel ? 'indigo' : 'blue'}-500/40 rounded-[1.25rem] px-6 py-4 pr-16 text-sm text-slate-800 placeholder:text-slate-400 transition-all focus:ring-8 focus:ring-${activeChannel ? 'indigo' : 'blue'}-500/5 outline-none hover:bg-slate-100/50 font-medium`}
+                  className={`w-full bg-slate-50 border border-slate-200 focus:border-${activeChannel ? 'indigo' : 'blue'}-500/40 rounded-[1.25rem] px-6 py-4 pr-16 text-sm text-slate-800 placeholder:text-slate-400 transition-all focus:ring-1 focus:ring-${activeChannel ? 'indigo' : 'blue'}-500/5 outline-none hover:bg-slate-100/50 font-medium`}
                 />
                 <button
                   type="submit"

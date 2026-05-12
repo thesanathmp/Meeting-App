@@ -44,7 +44,7 @@ export async function listUsersByTenant(tenant_id: number, page: number = 1, lim
 
   const usersQuery = db('users')
     .where({ tenant_id })
-    .select('id', 'email', 'name', 'role', 'is_active', 'status', 'last_login_at', 'created_at', 'tenant_id')
+    .select('id', 'email', 'name', 'role', 'is_active', 'status', 'last_login_at', 'created_at', 'tenant_id', 'avatar_url')
     .orderBy('id', 'asc')
     .limit(limit)
     .offset(offset);

@@ -68,6 +68,10 @@ export async function logMeetingAction(data: {
  * Finds a meeting by its UUID.
  */
 export async function findMeetingById(id: string, trx?: Knex.Transaction) {
+  // Validate UUID format to prevent database syntax errors on malformed IDs (e.g., from manual URL entry)
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!id || !uuidRegex.test(id)) return null;
+
   return (trx || db)('meetings')
     .leftJoin('tenants', 'meetings.tenant_id', 'tenants.id')
     .leftJoin('plans', 'tenants.plan_id', 'plans.id')

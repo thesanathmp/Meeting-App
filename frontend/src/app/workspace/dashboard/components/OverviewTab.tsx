@@ -232,6 +232,7 @@ export default function OverviewTab({
                 name={m.name}
                 role={m.role}
                 email={m.email}
+                avatar_url={m.avatar_url}
                 onEdit={() => {
                   setEditData(m);
                   setIsEditModalOpen(true);
@@ -266,18 +267,24 @@ export default function OverviewTab({
   );
 }
 
-function MemberItem({ id, name, role, email, onEdit, onDelete, isAdmin, onCall, currentUserId }: { id: string, name: string, role: string, email: string, onEdit: () => void, onDelete: () => void, isAdmin: boolean, onCall: () => void, currentUserId?: string }) {
+function MemberItem({ id, name, role, email, onEdit, onDelete, isAdmin, onCall, currentUserId, avatar_url }: { id: string, name: string, role: string, email: string, onEdit: () => void, onDelete: () => void, isAdmin: boolean, onCall: () => void, currentUserId?: string, avatar_url?: string }) {
   const colors = ['bg-blue-600', 'bg-indigo-600', 'bg-purple-600', 'bg-pink-600', 'bg-emerald-600', 'bg-amber-600'];
   const colorIndex = name.charCodeAt(0) % colors.length;
 
   return (
     <div className="group flex items-center gap-3 sm:gap-4 p-2 sm:p-3 rounded-2xl hover:bg-slate-50 transition-all duration-300 border border-transparent hover:border-slate-100">
-      <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl ${colors[colorIndex]} flex items-center justify-center text-white text-xs sm:text-sm font-black shadow-md shrink-0`}>
-        {name.charAt(0).toUpperCase()}
+      <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl ${colors[colorIndex]} flex items-center justify-center text-white text-xs sm:text-sm font-black shadow-md shrink-0 overflow-hidden`}>
+        {avatar_url ? (
+          <img src={avatar_url} alt={name} className="w-full h-full object-cover" />
+        ) : (
+          name.charAt(0).toUpperCase()
+        )}
       </div>
       <div className="flex-1 overflow-hidden min-w-0">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-sm font-black text-slate-800 truncate tracking-tight">{name}</h4>
+          <h4 className="text-sm font-black text-slate-800 truncate tracking-tight">
+            {id === currentUserId ? 'You' : name}
+          </h4>
           <div className="flex items-center gap-1 opacity-100 sm:opacity-0 group-hover:opacity-100 transition-all duration-300">
             {(isAdmin || id !== currentUserId) && (
               <button onClick={onCall} className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-white border border-transparent hover:border-slate-100 shadow-sm transition-all">
