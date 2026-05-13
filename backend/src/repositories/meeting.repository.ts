@@ -148,7 +148,24 @@ export async function getMeetingParticipants(meeting_id: string, trx?: Knex.Tran
   return (trx || db)('participants')
     .leftJoin('users', 'participants.user_id', 'users.id')
     .where({ 'participants.meeting_id': meeting_id })
-    .select('participants.*', 'users.avatar_url')
+    .select(
+      'participants.id',
+      'participants.meeting_id',
+      'participants.user_id',
+      'participants.name',
+      'participants.email',
+      'participants.role',
+      'participants.joined_at',
+      'participants.left_at',
+      'participants.connection_id',
+      'participants.breakout_room_id',
+      'participants.is_audio_muted',
+      'participants.is_video_muted',
+      'participants.is_guest',
+      'participants.created_at',
+      'participants.updated_at',
+      'users.avatar_url'
+    )
     .orderBy('participants.role', 'asc');
 }
 

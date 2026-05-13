@@ -1,0 +1,315 @@
+/* ═══════════════════════════════════════════════════════════
+   ParticipantGrid.css — Zoom-style video tile layout
+   ═══════════════════════════════════════════════════════════ */
+
+/* ═══════════ ROOT ═══════════ */
+.pgrid-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #141422;
+  overflow: hidden;
+}
+
+/* ═══════════ GALLERY GRID ═══════════ */
+.pgrid-gallery {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ═══════════ TILE WRAPPER ═══════════ */
+.pgrid-tile-wrapper {
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+/* ═══════════ TILE ═══════════ */
+.participant-tile {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #1e1e38;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  outline: 1px solid rgba(255, 255, 255, 0.06);
+  outline-offset: -2px;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.participant-tile.is-speaking {
+  outline: 3px solid #3b82f6;
+  box-shadow: 
+    0 0 0 2px rgba(59, 130, 246, 0.2),
+    0 0 20px rgba(59, 130, 246, 0.5),
+    inset 0 0 15px rgba(59, 130, 246, 0.2);
+  z-index: 10;
+  animation: speaker-pulse 2s infinite;
+}
+
+@keyframes speaker-pulse {
+  0% { box-shadow: 0 0 0 0px rgba(59, 130, 246, 0.5), 0 0 15px rgba(59, 130, 246, 0.4); }
+  50% { box-shadow: 0 0 0 6px rgba(59, 130, 246, 0), 0 0 25px rgba(59, 130, 246, 0.6); }
+  100% { box-shadow: 0 0 0 0px rgba(59, 130, 246, 0), 0 0 15px rgba(59, 130, 246, 0.4); }
+}
+
+.tile-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Avatar fallback */
+.tile-avatar {
+  width: 40%;
+  max-width: 80px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2a2a4a 0%, #1e1e3a 100%);
+  border: 2px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.tile-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tile-avatar-initial {
+  font-size: clamp(12px, 2vw, 32px);
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.45);
+  line-height: 1;
+}
+
+/* Bottom bar */
+.tile-bottom-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 4px 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.65), transparent);
+  pointer-events: none;
+}
+.tile-mic-badge {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.tile-mic-on {
+  background: rgba(255, 255, 255, 0.12);
+}
+.tile-mic-off {
+  background: rgba(232, 67, 61, 0.85);
+}
+.tile-mic-icon {
+  width: 10px;
+  height: 10px;
+  color: white;
+}
+.tile-name {
+  font-size: 10px;
+  font-weight: 500;
+  color: white;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+/* Pin button */
+.tile-pin-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.participant-tile:hover .tile-pin-btn {
+  opacity: 1;
+}
+.tile-pin-btn:hover {
+  background: rgba(45, 140, 255, 0.6);
+}
+
+/* ═══════════ SPEAKER VIEW ═══════════ */
+.pgrid-speaker-layout {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+.pgrid-spotlight {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pgrid-spotlight .pgrid-tile-wrapper {
+  width: 100%;
+  height: 100%;
+}
+.pgrid-spotlight .participant-tile {
+  width: 100%;
+  height: 100%;
+}
+.pgrid-strip {
+  width: 200px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+}
+.pgrid-strip::-webkit-scrollbar {
+  width: 3px;
+}
+.pgrid-strip::-webkit-scrollbar-track {
+  background: transparent;
+}
+.pgrid-strip::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+}
+.pgrid-strip .pgrid-tile-wrapper {
+  width: 100%;
+  flex-shrink: 0;
+  aspect-ratio: 16 / 9;
+}
+
+/* ═══════════ VIEW TOGGLE ═══════════ */
+.pgrid-view-toggle {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.pgrid-view-toggle:hover {
+  background: rgba(45, 140, 255, 0.4);
+}
+
+/* ═══════════ PAGINATION ═══════════ */
+.pgrid-pagination {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 14px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.pgrid-page-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: none;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.pgrid-page-btn:hover:not(:disabled) {
+  background: rgba(45, 140, 255, 0.5);
+}
+.pgrid-page-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.pgrid-page-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: white;
+  min-width: 40px;
+  text-align: center;
+  letter-spacing: 0.5px;
+}
+
+/* ═══════════ RESPONSIVE ═══════════ */
+@media (max-width: 640px) {
+  .pgrid-strip {
+    width: 120px;
+  }
+  .tile-name {
+    font-size: 8px;
+    max-width: 60px;
+  }
+  .tile-mic-badge {
+    width: 14px;
+    height: 14px;
+  }
+  .tile-mic-icon {
+    width: 8px;
+    height: 8px;
+  }
+  .tile-bottom-bar {
+    padding: 3px 4px;
+    gap: 3px;
+  }
+  .pgrid-gallery {
+    gap: 4px;
+    padding: 6px;
+  }
+}

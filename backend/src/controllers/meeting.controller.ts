@@ -280,3 +280,26 @@ export async function joinAsGuest(req: Request, res: Response, next: NextFunctio
     res.status(200).json({ success: true, data: result });
   } catch (error) { next(error); }
 }
+
+export async function inviteParticipants(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const meeting_id = req.params.id as string;
+    const { user_ids } = req.body;
+    const user = req.user!;
+
+    if (!user_ids || !Array.isArray(user_ids)) {
+      return res.status(400).json({ success: false, message: 'user_ids must be an array' });
+    }
+
+    const results = await meetingService.inviteParticipants(meeting_id, user_ids, user.tenant_id, user.name);
+
+    res.status(200).json({
+      success: true,
+      message: 'Invitations processed.',
+      data: results
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+

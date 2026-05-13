@@ -120,6 +120,11 @@ export function initSocket(server: any) {
 
       socket.to(meeting_id).emit('user-joined', { user_id, name });
 
+      // Mark participant as actively connected (for breakout room filtering)
+      try {
+        await meetingRepo.updateParticipantStatus(meeting_id, user_id, { connection_id: socket.id, left_at: null });
+      } catch (err) {}
+
       // Update global presence status
       try {
         const user = socketToUser.get(socket.id);
@@ -137,6 +142,8 @@ export function initSocket(server: any) {
       const { meeting_id, user_id, name } = data;
 
       try {
+        // Clear connection_id so participant is no longer considered "live"
+        await meetingRepo.updateParticipantStatus(meeting_id, user_id, { connection_id: null });
         await meetingService.leaveMeeting(meeting_id, user_id);
         socket.leave(meeting_id);
         io.to(meeting_id).emit('user-left', { user_id, name });

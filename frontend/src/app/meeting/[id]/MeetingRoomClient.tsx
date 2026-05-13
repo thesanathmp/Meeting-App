@@ -49,8 +49,10 @@ import { useAgoraRTC } from '@/hooks/useAgoraRTC';
 import MeetingHeader from './components/MeetingHeader';
 import BottomControlBar from './components/BottomControlBar';
 import MeetingSidebar from './components/MeetingSidebar';
+import InviteModal from './components/InviteModal';
 import BreakoutModal from './components/BreakoutModal';
 import SecuritySettingsModal from './components/SecuritySettingsModal';
+import ParticipantGrid from './components/ParticipantGrid';
 
 export default function MeetingRoomWrapper() {
   const [isHydrated, setIsHydrated] = useState(false);
@@ -134,6 +136,8 @@ function MeetingContent({ meetingId, user, token, router }: any) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState(false);
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [guestLink, setGuestLink] = useState<string | null>(null);
 
   // --- Hooks Integration ---
   
@@ -201,6 +205,7 @@ function MeetingContent({ meetingId, user, token, router }: any) {
       const myAssignment = data.assignments.find((a: any) => a.user_id === user?.id);
       if (myAssignment) {
         toast.success(`🔀 Moving you to Breakout Room: ${myAssignment.room_title}`);
+        setAgoraToken(null); // Clear token immediately to prevent join with stale token
         setCurrentRoomId(myAssignment.room_id);
       }
       fetchBreakoutState();
@@ -209,15 +214,18 @@ function MeetingContent({ meetingId, user, token, router }: any) {
       if (data.user_id === user?.id) {
         if (data.room_id) {
           toast.info('🔀 You have been moved to a breakout room');
+          setAgoraToken(null);
           setCurrentRoomId(data.room_id);
         } else {
           toast.info('🏠 Returning to main meeting room');
+          setAgoraToken(null);
           setCurrentRoomId(meetingId);
         }
       }
     },
     onBreakoutEnded: () => {
       toast.info('🏠 Breakout rooms have ended. Returning to main meeting room.');
+      setAgoraToken(null);
       setCurrentRoomId(meetingId);
     }
   });
@@ -258,7 +266,17 @@ function MeetingContent({ meetingId, user, token, router }: any) {
   }, [isScreenTrackReady]);
 
   // 0. Fetch secure token from backend before joining
+  // When currentRoomId changes (breakout room switch), clear the old token first
+  // to prevent useAgoraRTC from trying to join the new channel with the stale token
+  const prevRoomIdRef = useRef(currentRoomId);
+
   useEffect(() => {
+    // Only clear token when switching rooms (not on initial mount)
+    if (prevRoomIdRef.current !== currentRoomId) {
+      setAgoraToken(null);
+      prevRoomIdRef.current = currentRoomId;
+    }
+
     const fetchToken = async () => {
       try {
         const res = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/meetings/${meetingId}/join`, {
@@ -301,9 +319,15 @@ function MeetingContent({ meetingId, user, token, router }: any) {
 
   const isSpeaking = (uid: string | number) => getVolumeLevel(uid) > 5;
 
+  // Compute active speaker UID for ParticipantGrid
+  const activeSpeakerUid = useMemo(() => {
+    if (!volumeLevels.length) return null;
+    const loudest = volumeLevels.reduce((prev, curr) => (curr.level > prev.level ? curr : prev), { uid: 0, level: 0 });
+    return loudest.level > 5 ? loudest.uid : null;
+  }, [volumeLevels]);
+
   const handleLeave = async () => {
     try {
-      // Notify backend we are leaving so it can broadcast to others
       await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/meetings/${meetingId}/leave`, {
         method: 'POST'
       });
@@ -311,7 +335,7 @@ function MeetingContent({ meetingId, user, token, router }: any) {
       console.error('Failed to notify leave:', e);
     }
     setActiveConnection(false);
-    router.push('/workspace/dashboard');
+    window.location.href = '/workspace/dashboard';
   };
 
   const getParticipantRole = (uid: string | number) => {
@@ -354,8 +378,9 @@ function MeetingContent({ meetingId, user, token, router }: any) {
       const data = await res.json();
       if (data.success && data.data.token) {
         const link = `${window.location.origin}/sign-in?guest_token=${data.data.token}`;
-        navigator.clipboard.writeText(link);
-        toast.success('Guest link generated and copied to clipboard! (Valid for 24h)');
+        setGuestLink(link);
+        setIsInviteModalOpen(true);
+        toast.success('Guest link generated!');
       } else {
         toast.error(data.message || 'Failed to generate guest link');
       }
@@ -420,7 +445,8 @@ function MeetingContent({ meetingId, user, token, router }: any) {
       const data = await res.json();
       if (data.success) {
         toast.success(`Successfully split into ${roomCount} rooms`);
-        setIsBreakoutModalOpen(false);
+        // Fetch updated state so rooms + members show in UI
+        await fetchBreakoutState();
       } else {
         toast.error(data.message || 'Failed to split rooms');
       }
@@ -644,6 +670,7 @@ function MeetingContent({ meetingId, user, token, router }: any) {
           isHost={getParticipantRole(user?.id) === 'Host'}
           isCoHost={getParticipantRole(user?.id) === 'Co-Host'}
           setIsBreakoutModalOpen={setIsBreakoutModalOpen}
+          onOpenInviteModal={() => setIsInviteModalOpen(true)}
         />
 
         {/* Video Grid — Google Meet-style layout */}
@@ -687,9 +714,14 @@ function MeetingContent({ meetingId, user, token, router }: any) {
             {/* Floating participant strip — top right (non-presenting participants) */}
             <div className="absolute top-16 sm:top-6 right-4 sm:right-6 z-30 flex sm:flex-row flex-col gap-2 sm:gap-3 max-h-[50vh] overflow-y-auto no-scrollbar">
               {remoteUsers
-                .filter(u => Number(u.uid) !== remotePresenterId) /* exclude the presenter */
+                .filter(u => {
+                  if (Number(u.uid) === remotePresenterId) return false;
+                  const info = participantsInfo.find(p => Number(p.user_id) === Number(u.uid));
+                  if (!info) return true;
+                  return info.breakout_room_id === currentRoomId || (!info.breakout_room_id && currentRoomId === meetingId);
+                })
                 .map((remoteUser) => (
-                <div key={remoteUser.uid} className={`relative w-24 h-16 sm:w-40 sm:h-28 rounded-xl sm:rounded-2xl overflow-hidden bg-slate-900 border transition-all duration-300 flex items-center justify-center shrink-0 ${isSpeaking(remoteUser.uid) ? 'border-blue-500 ring-2 ring-blue-500/50 shadow-[0_0_20px_rgba(37,99,235,0.4)]' : 'border-white/10 shadow-2xl'}`}>
+                <div key={remoteUser.uid} className={`relative w-24 h-16 sm:w-40 sm:h-28 rounded-xl sm:rounded-2xl overflow-hidden bg-slate-900 border transition-all duration-300 flex items-center justify-center shrink-0 ${isSpeaking(remoteUser.uid) ? 'border-blue-500 ring-4 ring-blue-500/40 shadow-[0_0_30px_rgba(59,130,246,0.6)] z-10' : 'border-white/10 shadow-2xl'}`}>
                   <RemoteUser user={remoteUser} className={`w-full h-full object-cover ${!remoteUser.hasVideo ? 'hidden' : ''}`} />
                   {!remoteUser.hasVideo && (
                     <div className={`w-8 h-8 sm:w-12 sm:h-12 rounded-full border-2 flex items-center justify-center overflow-hidden font-bold transition-all ${isSpeaking(remoteUser.uid) ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-700 border-slate-600 text-slate-400'}`}>
@@ -744,66 +776,25 @@ function MeetingContent({ meetingId, user, token, router }: any) {
 
           </div>
         ) : (
-          /* ═══════════ STANDARD GRID MODE ═══════════ */
-          <div className="flex-1 p-4 sm:p-6 pt-20 sm:pt-24 pb-32 sm:pb-24 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-4 items-center justify-center overflow-y-auto custom-scrollbar">
-            {/* Self */}
-            <div className={`relative w-full aspect-video sm:h-full max-h-[30vh] sm:max-h-[70vh] rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-900 border transition-all duration-300 flex items-center justify-center group shadow-2xl ${isSpeaking(user?.id || 0) ? 'border-blue-500 ring-2 sm:ring-4 ring-blue-500/20 shadow-[0_0_30px_rgba(37,99,235,0.3)]' : 'border-white/5'}`}>
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none" />
-              
-              <LocalUser
-                audioTrack={localMicrophoneTrack}
-                videoTrack={localCameraTrack}
-                cameraOn={isVideoOn}
-                micOn={isMicOn}
-                playAudio={false}
-                playVideo={true}
-                className={`w-full h-full object-cover rounded-2xl sm:rounded-3xl ${!isVideoOn ? 'hidden' : ''}`}
-              />
-              
-              {!isVideoOn && (
-                <div className="w-20 h-20 sm:w-32 sm:h-32 rounded-full bg-slate-800 border-2 sm:border-4 border-slate-700 flex items-center justify-center overflow-hidden font-bold z-0">
-                  {user?.avatar_url ? (
-                    <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-2xl sm:text-4xl text-slate-500">{user?.name?.charAt(0) || 'Y'}</span>
-                  )}
-                </div>
-              )}
-
-              <div className="absolute bottom-3 left-3 sm:bottom-6 sm:left-6 flex items-center gap-2 z-20">
-                <div className={`p-1.5 sm:p-2 rounded-full backdrop-blur-xl ${isMicOn ? 'bg-black/40 text-white' : 'bg-red-500/80 text-white'}`}>
-                  {isMicOn ? <Mic className="w-3 h-3 sm:w-4 sm:h-4" /> : <MicOff className="w-3 h-3 sm:w-4 sm:h-4" />}
-                </div>
-                <span className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl bg-black/40 backdrop-blur-xl text-white text-[10px] sm:text-sm font-medium border border-white/10 max-w-[100px] sm:max-w-none truncate">
-                  {user?.name || 'You'}
-                </span>
-              </div>
-            </div>
-
-            {/* Remote Users */}
-            {remoteUsers.map((remoteUser) => (
-              <div key={remoteUser.uid} className={`relative w-full aspect-video sm:h-full max-h-[30vh] sm:max-h-[70vh] rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-800 border transition-all duration-300 flex items-center justify-center group shadow-2xl ${isSpeaking(remoteUser.uid) ? 'border-blue-500 ring-2 sm:ring-4 ring-blue-500/20 shadow-[0_0_30px_rgba(37,99,235,0.3)]' : 'border-white/5'}`}>
-                <RemoteUser user={remoteUser} className={`w-full h-full object-cover rounded-2xl sm:rounded-3xl ${!remoteUser.hasVideo ? 'hidden' : ''}`} />
-                
-                {!remoteUser.hasVideo && (
-                  <div className={`w-20 h-20 sm:w-32 sm:h-32 rounded-full border-2 sm:border-4 flex items-center justify-center overflow-hidden font-bold z-0 transition-all ${isSpeaking(remoteUser.uid) ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-700 border-slate-600 text-slate-400'}`}>
-                    {getParticipantAvatar(remoteUser.uid) ? (
-                      <img src={getParticipantAvatar(remoteUser.uid)} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-2xl sm:text-4xl">{getParticipantName(remoteUser.uid).charAt(0)}</span>
-                    )}
-                  </div>
-                )}
-                <div className="absolute bottom-3 left-3 sm:bottom-6 sm:left-6 flex items-center gap-2 z-20">
-                  <div className={`p-1.5 sm:p-2 rounded-full backdrop-blur-xl ${remoteUser.hasAudio ? 'bg-black/40 text-white' : 'bg-red-500/80 text-white'}`}>
-                    {remoteUser.hasAudio ? <Mic className="w-3 h-3 sm:w-4 sm:h-4" /> : <MicOff className="w-3 h-3 sm:w-4 sm:h-4" />}
-                  </div>
-                  <span className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl bg-black/40 backdrop-blur-xl text-white text-[10px] sm:text-sm font-medium border border-white/10 max-w-[100px] sm:max-w-none truncate">
-                    {getParticipantName(remoteUser.uid)}
-                  </span>
-                </div>
-              </div>
-            ))}
+          /* ═══════════ ZOOM-STYLE PARTICIPANT GRID ═══════════ */
+          <div className="flex-1 pt-16 sm:pt-20 pb-28 sm:pb-20 overflow-hidden">
+            <ParticipantGrid
+              user={user}
+              participantsInfo={participantsInfo}
+              remoteUsers={remoteUsers.filter(ru => {
+                const info = participantsInfo.find(p => Number(p.user_id) === Number(ru.uid));
+                // If we have room info, only show if they are in our current room
+                // If they are not in participantsInfo (rare), we show them as a fallback (Agora says they are here)
+                if (!info) return true;
+                return info.breakout_room_id === currentRoomId || (!info.breakout_room_id && currentRoomId === meetingId);
+              })}
+              localMicrophoneTrack={localMicrophoneTrack}
+              localCameraTrack={localCameraTrack}
+              isMicOn={isMicOn}
+              isVideoOn={isVideoOn}
+              activeSpeakerUid={activeSpeakerUid}
+              hostUserId={participantsInfo.find(p => p.role === 'host')?.user_id}
+            />
           </div>
         )}
 
@@ -849,8 +840,20 @@ function MeetingContent({ meetingId, user, token, router }: any) {
         isParticipantGuest={isParticipantGuest}
         breakoutState={breakoutState}
         meetingId={meetingId}
+        currentRoomId={currentRoomId}
+        onOpenInviteModal={() => setIsInviteModalOpen(true)}
         messagesEndRef={messagesEndRef}
         isMicOn={isMicOn}
+      />
+
+      <InviteModal
+        isOpen={isInviteModalOpen}
+        onClose={() => setIsInviteModalOpen(false)}
+        meetingLink={`${window.location.origin}/meeting/${meetingId}`}
+        guestLink={guestLink}
+        onGenerateGuestLink={handleGenerateGuestLink}
+        userEmail={user?.email || ''}
+        meetingId={meetingId}
       />
 
       <BreakoutModal
@@ -863,6 +866,11 @@ function MeetingContent({ meetingId, user, token, router }: any) {
         onRandomSplit={handleRandomSplit}
         onCloseRooms={handleCloseRooms}
         maxBreakoutRooms={meetingInfo?.plan?.max_breakout_rooms || 10}
+        connectedParticipantCount={(() => {
+          // Only count users actually connected via Agora (self + remotes), excluding the host
+          const connectedUids = new Set([Number(user?.id), ...remoteUsers.map(r => Number(r.uid))]);
+          return participantsInfo.filter(p => p.role !== 'host' && connectedUids.has(Number(p.user_id))).length;
+        })()}
       />
 
       <SecuritySettingsModal

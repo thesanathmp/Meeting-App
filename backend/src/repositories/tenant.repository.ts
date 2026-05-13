@@ -44,8 +44,9 @@ export async function getTenantById(id: number, trx?: Knex.Transaction) {
 /**
  * Retrieves a tenant by ID along with its associated subscription plan features.
  */
-export async function getTenantWithPlan(id: number) {
-  return db('tenants')
+export async function getTenantWithPlan(id: number, trx?: Knex.Transaction) {
+  const query = (trx || db)('tenants');
+  return query
     .where('tenants.id', id)
     .leftJoin('plans', 'tenants.plan_id', 'plans.id')
     .select(

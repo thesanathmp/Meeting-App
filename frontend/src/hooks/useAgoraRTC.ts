@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import AgoraRTC, {
   useLocalCameraTrack,
   useLocalMicrophoneTrack,
@@ -31,70 +31,112 @@ export function useAgoraRTC({
   const [isScreenTrackReady, setIsScreenTrackReady] = useState(false);
   const screenTrackRef = useRef<any>(null);
   const joinedChannelRef = useRef<string | null>(null);
-  const isJoiningRef = useRef(false);
+  const processingRef = useRef(false);
   // Track join state so React effects can react to it
   const [isJoined, setIsJoined] = useState(false);
   // Track which tracks are currently published to avoid double-publish
   const publishedTracksRef = useRef<Set<string>>(new Set());
 
-  // 1. Manual Join/Leave — handles dynamic channel switching for breakout rooms
-  useEffect(() => {
-    if (!activeConnection || !token || !uid || !channel) return;
+  // Store the latest desired state in a ref so async operations always see current values
+  const desiredRef = useRef({ channel, token, uid, activeConnection, appId });
+  desiredRef.current = { channel, token, uid, activeConnection, appId };
 
-    // If already on this channel, skip
-    if (joinedChannelRef.current === channel) return;
+  // The core connect/reconnect function — operates outside React's strict effect lifecycle
+  const reconcile = useCallback(async () => {
+    if (processingRef.current) return;
+    processingRef.current = true;
 
-    let cancelled = false;
+    try {
+      const { channel: ch, token: tk, uid: u, activeConnection: active, appId: app } = desiredRef.current;
 
-    const switchChannel = async () => {
-      if (isJoiningRef.current) return;
-      isJoiningRef.current = true;
-
-      try {
-        // Leave current channel if connected
+      // If missing required params, just leave if connected
+      if (!active || !tk || !u || !ch) {
         if (joinedChannelRef.current) {
-          try {
-            await agoraClient.leave();
-          } catch (e) {
-            // Ignore leave errors (might not be connected)
-          }
+          try { await agoraClient.leave(); } catch (e) {}
           joinedChannelRef.current = null;
           publishedTracksRef.current.clear();
           setIsJoined(false);
         }
-
-        if (cancelled) return;
-
-        // Join the new channel
-        await agoraClient.join(appId, channel, token, uid);
-        if (!cancelled) {
-          joinedChannelRef.current = channel;
-          setIsJoined(true);
-          console.log('[Agora] Joined channel:', channel);
-        }
-      } catch (err: any) {
-        if (!cancelled) {
-          console.error('Agora channel switch failed:', err);
-        }
-      } finally {
-        isJoiningRef.current = false;
+        return;
       }
-    };
 
-    switchChannel();
+      // Already on this channel — nothing to do
+      if (joinedChannelRef.current === ch) return;
 
-    return () => { cancelled = true; };
-  }, [activeConnection, token, channel, uid, appId, agoraClient]);
+      // Leave current channel if connected
+      const state = agoraClient.connectionState;
+      if (state !== 'DISCONNECTED') {
+        console.log('[Agora] Leaving current channel. State:', state);
+        try { 
+          await agoraClient.leave(); 
+        } catch (e) {
+          console.warn('[Agora] Leave error (safe to ignore):', e);
+        }
+        joinedChannelRef.current = null;
+        publishedTracksRef.current.clear();
+        setIsJoined(false);
+
+        // Increased delay to ensure Agora SDK fully clean up internal WebSockets
+        await new Promise(r => setTimeout(r, 500));
+      }
+
+      // Re-check desired state — it may have changed while we were leaving
+      const latest = desiredRef.current;
+      if (!latest.activeConnection || !latest.token || !latest.uid || !latest.channel) {
+        console.log('[Agora] Join aborted: missing parameters after leave');
+        return;
+      }
+
+      // Join the desired channel
+      console.log('[Agora] Joining channel:', latest.channel);
+      try {
+        await agoraClient.join(latest.appId, latest.channel, latest.token, latest.uid);
+        joinedChannelRef.current = latest.channel;
+        setIsJoined(true);
+        console.log('[Agora] Successfully joined channel:', latest.channel);
+      } catch (joinErr: any) {
+        // If we get a WS_ABORT or similar, it might be a temporary SDK state issue
+        console.error('[Agora] Join operation failed:', joinErr);
+        throw joinErr; // Caught by outer catch for retry
+      }
+
+    } catch (err: any) {
+      console.error('[Agora] Join failed:', err?.message || err);
+      // If the desired state changed while we were trying, retry
+      const latest = desiredRef.current;
+      if (latest.channel !== joinedChannelRef.current && latest.token && latest.activeConnection) {
+        // Schedule a retry
+        setTimeout(() => {
+          processingRef.current = false;
+          reconcile();
+        }, 500);
+        return;
+      }
+    } finally {
+      processingRef.current = false;
+    }
+
+    // Check if state changed while we were processing — if so, reconcile again
+    const latest = desiredRef.current;
+    if (latest.channel !== joinedChannelRef.current && latest.token && latest.activeConnection) {
+      reconcile();
+    }
+  }, [agoraClient]);
+
+  // Trigger reconciliation when any input changes
+  useEffect(() => {
+    reconcile();
+  }, [activeConnection, token, channel, uid, appId, reconcile]);
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (joinedChannelRef.current) {
+      const state = agoraClient.connectionState;
+      if (state === 'CONNECTED' || state === 'CONNECTING' || state === 'RECONNECTING') {
         agoraClient.leave().catch(() => {});
-        joinedChannelRef.current = null;
-        publishedTracksRef.current.clear();
-        setIsJoined(false);
       }
+      joinedChannelRef.current = null;
+      publishedTracksRef.current.clear();
     };
   }, [agoraClient]);
 
@@ -150,7 +192,7 @@ export function useAgoraRTC({
   }, [localCameraTrack, isJoined, agoraClient, isScreenSharing]);
 
   // 5. Remote Users
-  const remoteUsers = useRemoteUsers();
+  const remoteUsers = useRemoteUsers(agoraClient);
 
   // 6. Screen Share Logic
   useEffect(() => {

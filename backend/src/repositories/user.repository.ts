@@ -88,10 +88,9 @@ export async function deleteUser(id: number, tenant_id: number) {
 /**
  * Finds a specific user by ID within a tenant.
  */
-export async function findUserById(id: number, tenant_id: number) {
-  return db('users')
-    .where({ id, tenant_id: tenant_id })
-    .first();
+export async function findUserById(id: number, tenant_id: number, trx?: Knex.Transaction) {
+  const query = (trx || db)('users');
+  return query.where({ id, tenant_id: tenant_id }).first();
 }
 
 /**

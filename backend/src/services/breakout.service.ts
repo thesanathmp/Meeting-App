@@ -7,13 +7,23 @@ import * as meetingRepo from '../repositories/meeting.repository.js';
  * Distributes users randomly and ensures a balanced split.
  */
 export async function randomSplit(meetingId: string, roomCount: number) {
-  const participants = await meetingRepo.getMeetingParticipants(meetingId);
+  const allParticipants = await meetingRepo.getMeetingParticipants(meetingId);
   
-  // Filter out the main Host from being moved to a breakout room automatically
-  const assignable = participants.filter(p => p.role !== 'host');
+  // Only include participants who are actually connected (have a socket connection_id)
+  // AND filter out the main Host from being moved to a breakout room automatically
+  const assignable = allParticipants.filter(p => p.role !== 'host' && p.connection_id);
   
   if (assignable.length === 0) {
-    throw new Error('No participants available to split into breakout rooms.');
+    throw new Error('No connected participants available to split into breakout rooms.');
+  }
+
+  // Cannot create more rooms than participants (would leave empty rooms)
+  if (roomCount > assignable.length) {
+    throw new Error(`Cannot create ${roomCount} rooms with only ${assignable.length} participant(s). Each room needs at least 1 person.`);
+  }
+
+  if (roomCount < 2) {
+    throw new Error('You need at least 2 breakout rooms.');
   }
 
   // Enforce Plan-based limit
@@ -109,9 +119,12 @@ export async function getBreakoutState(meetingId: string) {
   const rooms = await breakoutRepo.getBreakoutRoomsByMeeting(meetingId);
   const participants = await meetingRepo.getMeetingParticipants(meetingId);
   
+  // Only show participants who are actually connected
+  const connectedParticipants = participants.filter(p => p.connection_id);
+  
   return rooms.map(room => ({
     ...room,
-    members: participants.filter(p => p.breakout_room_id === room.id)
+    members: connectedParticipants.filter(p => p.breakout_room_id === room.id)
   }));
 }
 /**

@@ -162,7 +162,7 @@ export default function ScheduleMeetingModal({ isOpen, onClose }: ScheduleMeetin
                   className="p-3 mt-4 border border-green-500/30 bg-green-500/10 rounded-lg"
                 >
                   <p className="text-xs text-green-400 font-bold mb-1">Meeting Link generated:</p>
-                  <code className="text-xs text-slate-300 break-all select-all">/meeting/{createdMeetingId}</code>
+                  <code className="text-xs text-slate-300 break-all select-all">{typeof window !== 'undefined' ? window.location.origin : ''}/meeting/{createdMeetingId}</code>
                   <div className="flex gap-2 mt-3">
                     <motion.button
                       whileHover={{ scale: 1.02 }}

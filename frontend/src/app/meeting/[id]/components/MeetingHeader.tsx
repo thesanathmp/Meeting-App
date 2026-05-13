@@ -5,7 +5,6 @@ import {
   UserPlus,
   MoreVertical,
   Circle,
-  MonitorUp,
 } from 'lucide-react';
 
 interface MeetingHeaderProps {
@@ -15,6 +14,7 @@ interface MeetingHeaderProps {
   isHost: boolean;
   isCoHost: boolean;
   setIsBreakoutModalOpen: (val: boolean) => void;
+  onOpenInviteModal: () => void;
 }
 
 export default function MeetingHeader({
@@ -24,13 +24,8 @@ export default function MeetingHeader({
   isHost,
   isCoHost,
   setIsBreakoutModalOpen,
+  onOpenInviteModal,
 }: MeetingHeaderProps) {
-  const handleCopyLink = () => {
-    const link = `${window.location.origin}/meeting/${meetingId}`;
-    navigator.clipboard.writeText(link);
-    // toast is handled by parent
-  };
-
   return (
     <header className="absolute top-0 w-full p-3 sm:p-6 flex justify-between items-center z-10 bg-gradient-to-b from-black/80 to-transparent pointer-events-none">
       <div className="flex items-center gap-2 sm:gap-3">
@@ -42,8 +37,8 @@ export default function MeetingHeader({
             {currentRoomId === meetingId ? 'Active Meeting' : 'Breakout Room'}
           </h1>
           <div className="flex items-center gap-2">
-            <p className="text-[9px] sm:text-xs font-mono text-blue-400/80 drop-shadow-sm hidden sm:block">
-              {currentRoomId === meetingId ? meetingId : 'Sub-Room Active'}
+            <p className="text-[9px] sm:text-xs font-bold text-blue-400/80 drop-shadow-sm hidden sm:block uppercase tracking-widest">
+              {currentRoomId === meetingId ? 'Main Session' : 'Sub-Room Active'}
             </p>
             {isRecording && (
               <div className="flex items-center gap-1 bg-red-500/20 px-1.5 py-0.5 rounded border border-red-500/30 animate-pulse">
@@ -54,10 +49,10 @@ export default function MeetingHeader({
           </div>
         </div>
       </div>
-      
+
       <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
         {(isHost || isCoHost) && (
-          <button 
+          <button
             onClick={() => setIsBreakoutModalOpen(true)}
             className="px-2 sm:px-4 py-1.5 sm:py-2 flex items-center gap-1.5 sm:gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 backdrop-blur-2xl border border-white/10 text-white transition-all text-xs sm:text-sm"
           >
@@ -65,16 +60,14 @@ export default function MeetingHeader({
             <span className="font-bold hidden sm:inline">Breakouts</span>
           </button>
         )}
-        <button 
-          onClick={handleCopyLink}
+        <button
+          onClick={onOpenInviteModal}
           className="px-2 sm:px-4 py-1.5 sm:py-2 flex items-center gap-1.5 sm:gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 backdrop-blur-2xl border border-white/10 text-white transition-all shadow-[0_0_20px_rgba(37,99,235,0.3)] text-xs sm:text-sm"
         >
           <UserPlus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           <span className="font-bold hidden sm:inline">Invite</span>
         </button>
-        <button className="p-2 sm:p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] backdrop-blur-2xl border border-white/10 text-white transition-all hidden sm:block">
-          <MoreVertical className="w-4 h-4" />
-        </button>
+
       </div>
     </header>
   );

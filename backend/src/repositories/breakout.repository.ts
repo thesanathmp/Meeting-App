@@ -26,15 +26,20 @@ export async function updateParticipantRoom(meeting_id: string, user_id: number,
  * Retrieves all breakout rooms for a meeting.
  */
 export async function getBreakoutRoomsByMeeting(meeting_id: string) {
-  return db('breakout_rooms').where({ parent_meeting_id: meeting_id }).orderBy('room_index', 'asc');
+  return db('breakout_rooms')
+    .where({ parent_meeting_id: meeting_id })
+    .whereNot({ status: 'ended' })
+    .orderBy('room_index', 'asc');
 }
 
 /**
  * Clears all breakout rooms for a meeting.
  */
 export async function deleteBreakoutRooms(meeting_id: string, trx?: Knex.Transaction) {
-  const query = (trx || db)('breakout_rooms');
-  return query.where({ parent_meeting_id: meeting_id }).del();
+  // Clear all participant room assignments first to avoid FK constraint issues
+  await (trx || db)('participants').where({ meeting_id }).update({ breakout_room_id: null });
+  // Then delete the rooms
+  return (trx || db)('breakout_rooms').where({ parent_meeting_id: meeting_id }).del();
 }
 
 /**

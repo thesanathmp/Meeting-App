@@ -1413,7 +1413,7 @@ function DashboardContent() {
                 </p>
               </div>
 
-              <div className="flex-1 overflow-y-auto custom-scrollbar -mr-4 pr-4">
+              <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
 
                 <form onSubmit={handleScheduleMeeting} className="space-y-5 flex-1 pr-2 pb-2">
                   {currentStep === 1 && (
@@ -1430,35 +1430,57 @@ function DashboardContent() {
                         />
                       </div>
 
-                      <div className="flex bg-slate-100 rounded-2xl p-1.5 border border-slate-200">
+                      <div className="relative flex bg-slate-100 rounded-2xl p-1.5 border border-slate-200">
                         <button
                           type="button"
                           onClick={() => setScheduleData({ ...scheduleData, type: 'instant' })}
-                          className={`flex-1 py-3 text-xs font-black rounded-xl transition-all ${scheduleData.type === 'instant' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                          className={`relative z-10 flex-1 py-3 text-xs font-black rounded-xl transition-all ${scheduleData.type === 'instant' ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-800'}`}
                         >
+                          {scheduleData.type === 'instant' && (
+                            <motion.div
+                              layoutId="activeTabBackground"
+                              className="absolute inset-0 bg-white rounded-xl shadow-sm z-[-1]"
+                              transition={{ type: "spring", duration: 0.5, bounce: 0.2 }}
+                            />
+                          )}
                           Instant
                         </button>
                         <button
                           type="button"
                           onClick={() => setScheduleData({ ...scheduleData, type: 'scheduled' })}
-                          className={`flex-1 py-3 text-xs font-black rounded-xl transition-all ${scheduleData.type === 'scheduled' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                          className={`relative z-10 flex-1 py-3 text-xs font-black rounded-xl transition-all ${scheduleData.type === 'scheduled' ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-800'}`}
                         >
+                          {scheduleData.type === 'scheduled' && (
+                            <motion.div
+                              layoutId="activeTabBackground"
+                              className="absolute inset-0 bg-white rounded-xl shadow-sm z-[-1]"
+                              transition={{ type: "spring", duration: 0.5, bounce: 0.2 }}
+                            />
+                          )}
                           Schedule
                         </button>
                       </div>
 
-                      {scheduleData.type === 'scheduled' && (
-                        <div className="space-y-2">
-                          <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Start Time</label>
-                          <input
-                            type="datetime-local"
-                            required={scheduleData.type === 'scheduled'}
-                            value={scheduleData.startTime}
-                            onChange={e => setScheduleData({ ...scheduleData, startTime: e.target.value })}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-bold [color-scheme:light]"
-                          />
-                        </div>
-                      )}
+                      <AnimatePresence mode="wait">
+                        {scheduleData.type === 'scheduled' && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0, y: -10 }}
+                            animate={{ height: 'auto', opacity: 1, y: 0 }}
+                            exit={{ height: 0, opacity: 0, y: -10 }}
+                            transition={{ duration: 0.3, ease: "easeOut" }}
+                            className="overflow-hidden space-y-2"
+                          >
+                            <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Start Time</label>
+                            <input
+                              type="datetime-local"
+                              required={scheduleData.type === 'scheduled'}
+                              value={scheduleData.startTime}
+                              onChange={e => setScheduleData({ ...scheduleData, startTime: e.target.value })}
+                              className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-sm text-slate-800 focus:border-indigo-500/40 outline-none transition-all font-bold [color-scheme:light]"
+                            />
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
 
                       <div className="space-y-2">
                         <label className="text-[11px] uppercase font-black text-slate-400 ml-1 tracking-widest">Duration (Minutes)</label>
@@ -1522,7 +1544,7 @@ function DashboardContent() {
                         <div className="p-5 border border-indigo-100 bg-indigo-50/50 rounded-2xl space-y-4">
                           <div className="flex justify-between items-center">
                             <p className="text-[10px] text-indigo-600 font-black uppercase tracking-widest">Room Ready</p>
-                            <code className="text-[11px] bg-white px-2 py-1 rounded-lg border border-indigo-100 text-slate-600 font-mono">/meeting/{createdMeetingId}</code>
+                            <code className="text-[11px] bg-white px-2 py-1 rounded-lg border border-indigo-100 text-slate-600 font-mono">{typeof window !== 'undefined' ? window.location.origin : ''}/meeting/{createdMeetingId}</code>
                           </div>
                           <div className="flex gap-2">
                             <button type="button" onClick={() => router.push(`/meeting/${createdMeetingId}`)} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl py-3 text-sm font-black transition-all shadow-lg shadow-indigo-600/20">

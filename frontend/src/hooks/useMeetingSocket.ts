@@ -66,9 +66,9 @@ export function useMeetingSocket({
     };
   });
 
-  // Handle Socket Lifecycle
+  // Handle Socket Lifecycle — connects immediately (doesn't wait for Agora)
   useEffect(() => {
-    if (!activeConnection || !meetingId || !user?.id || socketRef.current) return;
+    if (!meetingId || !user?.id || socketRef.current) return;
 
     const socketBaseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace('/api/v1', '');
     const socket = io(socketBaseUrl, {
@@ -88,7 +88,7 @@ export function useMeetingSocket({
       toast.success(`${p.name} joined the meeting`);
       setParticipantsInfo(prev => {
         if (prev.find(item => Number(item.user_id) === Number(p.user_id))) return prev;
-        return [...prev, { user_id: Number(p.user_id), name: p.name, role: 'Participant' }];
+        return [...prev, { user_id: Number(p.user_id), name: p.name, role: 'participant' }];
       });
     });
 
@@ -118,14 +118,29 @@ export function useMeetingSocket({
     });
 
     socket.on('breakout-rooms-started', (data: any) => {
+      // Update local participantsInfo with new room assignments
+      if (data.assignments) {
+        setParticipantsInfo(prev => prev.map(p => {
+          const assignment = data.assignments.find((a: any) => Number(a.user_id) === Number(p.user_id));
+          return assignment ? { ...p, breakout_room_id: assignment.room_id } : p;
+        }));
+      }
       callbacksRef.current.onBreakoutStarted?.(data);
     });
 
     socket.on('participant-moved', (data: any) => {
+      // Update local participantsInfo for the specific user
+      setParticipantsInfo(prev => prev.map(p => 
+        Number(p.user_id) === Number(data.user_id) 
+          ? { ...p, breakout_room_id: data.room_id } 
+          : p
+      ));
       callbacksRef.current.onParticipantMoved?.(data);
     });
 
     socket.on('breakout-rooms-ended', () => {
+      // Clear all breakout room IDs
+      setParticipantsInfo(prev => prev.map(p => ({ ...p, breakout_room_id: null })));
       callbacksRef.current.onBreakoutEnded?.();
     });
 
@@ -146,10 +161,14 @@ export function useMeetingSocket({
       setAnnotationSettings(data);
     });
 
-    // Initial Fetch
+    // Initial Fetch — run in parallel for speed
     const fetchData = async () => {
       try {
-        const mres = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/meetings/${meetingId}`);
+        const [mres, cres] = await Promise.all([
+          authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/meetings/${meetingId}`),
+          authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/meeting/${meetingId}`)
+        ]);
+
         const mdata = await mres?.json();
         if (mdata?.success && mdata.data) {
           setMeetingInfo(mdata.data);
@@ -158,7 +177,6 @@ export function useMeetingSocket({
           }
         }
 
-        const cres = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/meeting/${meetingId}`);
         const cdata = await cres?.json();
         if (cdata?.success && cdata.data?.id) {
           const channelId = cdata.data.id;
@@ -182,7 +200,7 @@ export function useMeetingSocket({
         socketRef.current = null;
       }
     };
-  }, [activeConnection, meetingId, user?.id]);
+  }, [meetingId, user?.id]);
 
   const getParticipantName = (uid: string | number) => {
     const p = participantsInfo.find((p: any) => Number(p.user_id) === Number(uid));

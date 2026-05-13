@@ -195,6 +195,7 @@ router.patch('/:id/guest-link/:link_id/revoke', meetingController.revokeGuestLin
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.post('/', meetingController.scheduleMeeting);
+router.post('/:id/invite', meetingController.inviteParticipants);
 
 /**
  * @openapi

@@ -98,7 +98,7 @@ export async function createMeeting(data: any, creator: any) {
 
     // Register Co-Hosts
     for (const userId of co_host_ids) {
-      const user = await userRepo.findUserById(userId, creator.tenant_id);
+      const user = await userRepo.findUserById(userId, creator.tenant_id, trx);
       if (user) {
         await meetingRepo.addParticipant({
           meeting_id: meeting.id,
@@ -113,7 +113,7 @@ export async function createMeeting(data: any, creator: any) {
 
     // Register Participants
     for (const userId of participant_ids) {
-      const user = await userRepo.findUserById(userId, creator.tenant_id);
+      const user = await userRepo.findUserById(userId, creator.tenant_id, trx);
       if (user) {
         await meetingRepo.addParticipant({
           meeting_id: meeting.id,
@@ -592,3 +592,41 @@ export async function joinAsGuest(token: string, name: string) {
   };
 }
 
+/**
+ * Invites a list of tenant members to an active meeting.
+ * Sends notifications to each user with the meeting access link.
+ */
+export async function inviteParticipants(meetingId: string, userIds: number[], tenantId: number, senderName: string) {
+  const meeting = await meetingRepo.findMeetingById(meetingId);
+  if (!meeting || meeting.tenant_id !== tenantId) {
+    throw new Error('Meeting not found or unauthorized');
+  }
+
+  const results = [];
+  
+  for (const userId of userIds) {
+    try {
+      // Check if already invited/joined
+      const existing = await meetingRepo.findParticipant(meetingId, userId);
+      
+      // Send notification
+      await notificationService.notify(userId, tenantId, {
+        title: 'Meeting Invitation',
+        body: `${senderName} is inviting you to join: ${meeting.title}`,
+        data: { 
+          event_type: 'meeting_invite', 
+          meeting_id: meetingId, 
+          meeting_title: meeting.title,
+          sender_name: senderName
+        },
+      });
+
+      results.push({ user_id: userId, status: 'invited' });
+    } catch (err) {
+      console.error(`Failed to invite user ${userId}:`, err);
+      results.push({ user_id: userId, status: 'failed', error: (err as Error).message });
+    }
+  }
+
+  return results;
+}
