@@ -140,56 +140,92 @@ export function useAgoraRTC({
     };
   }, [agoraClient]);
 
-  // 2. Setup Local Tracks
-  const { localMicrophoneTrack } = useLocalMicrophoneTrack(isMicOn);
-  const { localCameraTrack } = useLocalCameraTrack(isVideoOn);
+  // 2. Setup Local Tracks (Manual Control for absolute hardware precision)
+  const [localMicrophoneTrack, setLocalMicrophoneTrack] = useState<any>(null);
+  const [localCameraTrack, setLocalCameraTrack] = useState<any>(null);
 
-  // 3. Publish/Unpublish microphone track independently
+  // Microphone Lifecycle
   useEffect(() => {
-    if (!isJoined) return;
+    let track: any = null;
+    let cancelled = false;
 
-    const handleMicTrack = async () => {
-      if (localMicrophoneTrack) {
-        if (!publishedTracksRef.current.has('mic')) {
-          try {
-            await agoraClient.publish(localMicrophoneTrack);
-            publishedTracksRef.current.add('mic');
-            console.log('[Agora] Microphone track published');
-          } catch (err) {
-            console.warn('[Agora] Failed to publish mic track:', err);
-          }
+    if (isMicOn) {
+      AgoraRTC.createMicrophoneAudioTrack().then(t => {
+        if (cancelled) {
+          t.stop();
+          t.close();
+          return;
         }
-      } else {
-        // Mic was turned off — track is destroyed by the SDK hook
-        publishedTracksRef.current.delete('mic');
+        track = t;
+        setLocalMicrophoneTrack(t);
+      }).catch(console.warn);
+    }
+
+    return () => {
+      cancelled = true;
+      if (track) {
+        if (publishedTracksRef.current.has('mic')) {
+          agoraClient.unpublish(track).catch(() => {});
+          publishedTracksRef.current.delete('mic');
+        }
+        track.stop();
+        track.close();
+        setLocalMicrophoneTrack(null);
       }
     };
+  }, [isMicOn, agoraClient]);
 
-    handleMicTrack();
-  }, [localMicrophoneTrack, isJoined, agoraClient]);
-
-  // 4. Publish/Unpublish camera track independently
+  // Camera Lifecycle
   useEffect(() => {
-    if (!isJoined || isScreenSharing) return;
+    let track: any = null;
+    let cancelled = false;
 
-    const handleCamTrack = async () => {
-      if (localCameraTrack) {
-        if (!publishedTracksRef.current.has('cam')) {
-          try {
-            await agoraClient.publish(localCameraTrack);
-            publishedTracksRef.current.add('cam');
-            console.log('[Agora] Camera track published');
-          } catch (err) {
-            console.warn('[Agora] Failed to publish camera track:', err);
-          }
+    if (isVideoOn && !isScreenSharing) {
+      AgoraRTC.createCameraVideoTrack({ encoderConfig: '720p_1' }).then(t => {
+        if (cancelled) {
+          t.stop();
+          t.close();
+          return;
         }
-      } else {
-        publishedTracksRef.current.delete('cam');
+        track = t;
+        setLocalCameraTrack(t);
+      }).catch(console.warn);
+    }
+
+    return () => {
+      cancelled = true;
+      if (track) {
+        if (publishedTracksRef.current.has('cam')) {
+          agoraClient.unpublish(track).catch(() => {});
+          publishedTracksRef.current.delete('cam');
+        }
+        track.stop();
+        track.close();
+        setLocalCameraTrack(null);
       }
     };
+  }, [isVideoOn, isScreenSharing, agoraClient]);
 
-    handleCamTrack();
-  }, [localCameraTrack, isJoined, agoraClient, isScreenSharing]);
+  // 3. Publish Tracks Safely
+  useEffect(() => {
+    if (!isJoined || !localMicrophoneTrack || !isMicOn) return;
+    
+    if (!publishedTracksRef.current.has('mic')) {
+      agoraClient.publish(localMicrophoneTrack).then(() => {
+        publishedTracksRef.current.add('mic');
+      }).catch(err => console.warn('[Agora] Failed to publish mic track:', err));
+    }
+  }, [isJoined, localMicrophoneTrack, isMicOn, agoraClient]);
+
+  useEffect(() => {
+    if (!isJoined || !localCameraTrack || !isVideoOn || isScreenSharing) return;
+
+    if (!publishedTracksRef.current.has('cam')) {
+      agoraClient.publish(localCameraTrack).then(() => {
+        publishedTracksRef.current.add('cam');
+      }).catch(err => console.warn('[Agora] Failed to publish camera track:', err));
+    }
+  }, [isJoined, localCameraTrack, isVideoOn, isScreenSharing, agoraClient]);
 
   // 5. Remote Users
   const remoteUsers = useRemoteUsers(agoraClient);
@@ -210,7 +246,7 @@ export function useAgoraRTC({
     let cancelled = false;
     const startScreenShare = async () => {
       try {
-        if (localCameraTrack) {
+        if (localCameraTrack && publishedTracksRef.current.has('cam')) {
           await agoraClient.unpublish(localCameraTrack).catch(() => {});
           publishedTracksRef.current.delete('cam');
         }
@@ -250,16 +286,6 @@ export function useAgoraRTC({
     return () => { cancelled = true; };
   }, [isScreenSharing, agoraClient, localCameraTrack]);
 
-  // Re-publish camera when screen share stops
-  useEffect(() => {
-    if (!isScreenSharing && localCameraTrack && isJoined && joinedChannelRef.current) {
-      if (!publishedTracksRef.current.has('cam')) {
-        agoraClient.publish(localCameraTrack).then(() => {
-          publishedTracksRef.current.add('cam');
-        }).catch(() => {});
-      }
-    }
-  }, [isScreenSharing, localCameraTrack, isJoined, agoraClient]);
 
   return {
     remoteUsers,

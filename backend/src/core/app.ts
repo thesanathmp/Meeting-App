@@ -21,6 +21,7 @@ import notificationRoutes from '../routes/notification.routes.js';
 import retentionRoutes from '../routes/retention.routes.js';
 import analyticsRoutes from '../routes/analytics.routes.js';
 import searchRoutes from '../routes/search.routes.js';
+import paymentRoutes from '../routes/payment.routes.js';
 
 const app = express();
 
@@ -59,6 +60,7 @@ app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/retention', retentionRoutes);
 app.use('/api/v1/analytics', analyticsRoutes);
 app.use('/api/v1/search', searchRoutes);
+app.use('/api/v1/payments', paymentRoutes);
 
 // 404 handler
 app.use((_req, res) => {

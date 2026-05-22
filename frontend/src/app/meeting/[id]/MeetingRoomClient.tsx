@@ -44,6 +44,7 @@ import AgoraRTC, {
 import Whiteboard from '@/components/Whiteboard';
 import { useMeetingSocket } from '@/hooks/useMeetingSocket';
 import { useAgoraRTC } from '@/hooks/useAgoraRTC';
+import RemoteScreenView from '@/components/meeting/RemoteScreenView';
 
 // Extracted Components
 import MeetingHeader from './components/MeetingHeader';
@@ -53,6 +54,7 @@ import InviteModal from './components/InviteModal';
 import BreakoutModal from './components/BreakoutModal';
 import SecuritySettingsModal from './components/SecuritySettingsModal';
 import ParticipantGrid from './components/ParticipantGrid';
+import PresentationLayout from './components/PresentationLayout';
 
 export default function MeetingRoomWrapper() {
   const [isHydrated, setIsHydrated] = useState(false);
@@ -82,27 +84,7 @@ function MeetingRoom() {
   );
 }
 
-function RemoteScreenView({ userId, remoteUsers }: { userId: number, remoteUsers: any[] }) {
-  const presenter = remoteUsers.find(u => Number(u.uid) === userId);
-  const { track } = useRemoteUserTrack(presenter, 'video');
 
-  if (!track) {
-    return (
-      <div className="flex flex-col items-center gap-3">
-        <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
-        <p className="text-slate-500 text-sm font-medium">Connecting to screen share...</p>
-      </div>
-    );
-  }
-
-  return (
-    <RemoteVideoTrack
-      track={track}
-      play={true}
-      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-    />
-  );
-}
 
 function MeetingContent({ meetingId, user, token, router }: any) {
   const [activeConnection, setActiveConnection] = useState(false);
@@ -138,6 +120,9 @@ function MeetingContent({ meetingId, user, token, router }: any) {
   const [isWhiteboardOpen, setIsWhiteboardOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [guestLink, setGuestLink] = useState<string | null>(null);
+  const [pinnedUid, setPinnedUid] = useState<string | number | null>(null);
+  const [presentationMode, setPresentationMode] = useState<'side-strip' | 'floating' | 'fullscreen'>('side-strip');
+
 
   // --- Hooks Integration ---
   
@@ -249,7 +234,64 @@ function MeetingContent({ meetingId, user, token, router }: any) {
     isVideoOn
   });
 
+  // Automatically close sidebar when screen sharing starts in side-strip mode
+  useEffect(() => {
+    if ((isScreenSharing || remotePresenterId) && presentationMode === 'side-strip') {
+      setIsSidebarOpen(false);
+    }
+  }, [isScreenSharing, remotePresenterId, presentationMode]);
+
   const isHost = participantsInfo.find(p => Number(p.user_id) === Number(user?.id))?.role === 'host';
+
+  // Listen for guest waiting room events
+  useEffect(() => {
+    if (!socketRef || !isHost) return;
+
+    const handleGuestWaiting = (data: any) => {
+      toast(
+        <div className="flex flex-col gap-3 w-full">
+          <p className="font-semibold text-slate-800 text-sm">
+            <span className="font-bold text-indigo-600">{data.name}</span> is waiting in the lobby.
+          </p>
+          <div className="flex gap-2 w-full mt-1">
+            <button
+              onClick={() => {
+                socketRef.emit('admit-guest', { 
+                  meeting_id: meetingId, 
+                  host_id: user?.id, 
+                  temp_user_id: data.temp_user_id, 
+                  waitingToken: data.token 
+                });
+                toast.dismiss(`guest-${data.temp_user_id}`);
+              }}
+              className="flex-1 px-3 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 transition-all shadow-sm"
+            >
+              Admit
+            </button>
+            <button
+              onClick={() => {
+                socketRef.emit('deny-guest', { 
+                  temp_user_id: data.temp_user_id 
+                });
+                toast.dismiss(`guest-${data.temp_user_id}`);
+              }}
+              className="flex-1 px-3 py-2 bg-slate-100 text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-200 transition-all"
+            >
+              Deny
+            </button>
+          </div>
+        </div>,
+        {
+          id: `guest-${data.temp_user_id}`,
+          duration: Infinity,
+          position: 'bottom-right',
+        }
+      );
+    };
+
+    socketRef.on('guest-waiting', handleGuestWaiting);
+    return () => { socketRef.off('guest-waiting', handleGuestWaiting); };
+  }, [socketRef, isHost, meetingId, user?.id]);
 
   // Auto-scroll chat to bottom
   useEffect(() => {
@@ -313,7 +355,8 @@ function MeetingContent({ meetingId, user, token, router }: any) {
   }, [agoraClient, activeConnection]);
 
   const getVolumeLevel = (uid: string | number) => {
-    const vol = volumeLevels.find(v => v.uid === Number(uid));
+    const isLocal = Number(uid) === Number(user?.id);
+    const vol = volumeLevels.find(v => Number(v.uid) === Number(uid) || (isLocal && v.uid === 0));
     return vol?.level || 0;
   };
 
@@ -323,8 +366,50 @@ function MeetingContent({ meetingId, user, token, router }: any) {
   const activeSpeakerUid = useMemo(() => {
     if (!volumeLevels.length) return null;
     const loudest = volumeLevels.reduce((prev, curr) => (curr.level > prev.level ? curr : prev), { uid: 0, level: 0 });
-    return loudest.level > 5 ? loudest.uid : null;
-  }, [volumeLevels]);
+    if (loudest.level > 5) {
+      // Agora often reports the local user's volume with uid 0
+      return loudest.uid === 0 ? Number(user?.id) : loudest.uid;
+    }
+    return null;
+  }, [volumeLevels, user?.id]);
+
+  const presentationParticipants = useMemo(() => {
+    const list: any[] = [];
+    
+    // Local user
+    list.push({
+      uid: user?.id || 0,
+      name: user?.name || 'You',
+      avatar: user?.avatar_url,
+      hasVideo: isVideoOn,
+      hasAudio: isMicOn,
+      isLocal: true,
+      videoTrack: isVideoOn && localCameraTrack ? (
+        <LocalVideoTrack 
+          track={localCameraTrack} 
+          play={true} 
+          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          className="w-full h-full object-cover" 
+        />
+      ) : null
+    });
+
+    // Remote users
+    remoteUsers.forEach(u => {
+      // We still show the presenter in the strip if they have a video track
+      const info = participantsInfo.find(p => Number(p.user_id) === Number(u.uid));
+      list.push({
+        uid: u.uid,
+        name: info?.name || `User ${u.uid}`,
+        avatar: info?.avatar_url,
+        hasVideo: u.hasVideo,
+        hasAudio: u.hasAudio,
+        videoTrack: <RemoteUser user={u} className="w-full h-full object-cover" />
+      });
+    });
+
+    return list;
+  }, [user, isVideoOn, isMicOn, remoteUsers, participantsInfo, localMicrophoneTrack, localCameraTrack]);
 
   const handleLeave = async () => {
     try {
@@ -673,111 +758,27 @@ function MeetingContent({ meetingId, user, token, router }: any) {
           onOpenInviteModal={() => setIsInviteModalOpen(true)}
         />
 
-        {/* Video Grid — Google Meet-style layout */}
+        {/* Video Grid — Zoom-style presentation or Google Meet-style grid */}
         {isScreenTrackReady || remotePresenterId ? (
-          /* ═══════════ PRESENTATION MODE ═══════════ */
-          <div className="flex-1 relative overflow-hidden">
-            
-            {/* Screen share fills entire area */}
-            <div className="absolute inset-0 bg-black flex items-center justify-center presentation-area">
-              <style dangerouslySetInnerHTML={{ __html: `
-                .presentation-area video {
-                  object-fit: contain !important;
-                }
-              `}} />
-              {isScreenTrackReady ? (
-                /* I am the presenter — show my screen track */
-                <LocalVideoTrack
-                  track={screenTrack}
-                  play={true}
-                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                />
-              ) : remotePresenterId ? (
-                /* Someone else is presenting — use specialized component for reliable track subscription */
-                <RemoteScreenView userId={remotePresenterId} remoteUsers={remoteUsers} />
-              ) : null}
-            </div>
-
-            {/* "Presenting" badge — top left */}
-            <div className="absolute top-16 sm:top-6 left-4 sm:left-6 z-30">
-              <div className="flex items-center gap-2 bg-blue-600 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-blue-400/50 shadow-xl">
-                <MonitorUp className="w-4 h-4 text-white" />
-                <span className="text-xs font-black text-white uppercase tracking-wider">
-                  {isScreenTrackReady 
-                    ? 'You are presenting' 
-                    : `${getParticipantName(remotePresenterId!)} is presenting`
-                  }
-                </span>
-              </div>
-            </div>
-
-            {/* Floating participant strip — top right (non-presenting participants) */}
-            <div className="absolute top-16 sm:top-6 right-4 sm:right-6 z-30 flex sm:flex-row flex-col gap-2 sm:gap-3 max-h-[50vh] overflow-y-auto no-scrollbar">
-              {remoteUsers
-                .filter(u => {
-                  if (Number(u.uid) === remotePresenterId) return false;
-                  const info = participantsInfo.find(p => Number(p.user_id) === Number(u.uid));
-                  if (!info) return true;
-                  return info.breakout_room_id === currentRoomId || (!info.breakout_room_id && currentRoomId === meetingId);
-                })
-                .map((remoteUser) => (
-                <div key={remoteUser.uid} className={`relative w-24 h-16 sm:w-40 sm:h-28 rounded-xl sm:rounded-2xl overflow-hidden bg-slate-900 border transition-all duration-300 flex items-center justify-center shrink-0 ${isSpeaking(remoteUser.uid) ? 'border-blue-500 ring-4 ring-blue-500/40 shadow-[0_0_30px_rgba(59,130,246,0.6)] z-10' : 'border-white/10 shadow-2xl'}`}>
-                  <RemoteUser user={remoteUser} className={`w-full h-full object-cover ${!remoteUser.hasVideo ? 'hidden' : ''}`} />
-                  {!remoteUser.hasVideo && (
-                    <div className={`w-8 h-8 sm:w-12 sm:h-12 rounded-full border-2 flex items-center justify-center overflow-hidden font-bold transition-all ${isSpeaking(remoteUser.uid) ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-700 border-slate-600 text-slate-400'}`}>
-                      {getParticipantAvatar(remoteUser.uid) ? (
-                        <img src={getParticipantAvatar(remoteUser.uid)} alt="" className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-sm sm:text-lg">{getParticipantName(remoteUser.uid).charAt(0)}</span>
-                      )}
-                    </div>
-                  )}
-                  <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1 z-20">
-                    <div className={`p-1 rounded-full ${remoteUser.hasAudio ? 'bg-black/50 text-white' : 'bg-red-500/80 text-white'}`}>
-                      {remoteUser.hasAudio ? <Mic className="w-2.5 h-2.5" /> : <MicOff className="w-2.5 h-2.5" />}
-                    </div>
-                    <span className="px-1.5 py-0.5 rounded bg-black/50 text-white text-[9px] font-medium">
-                      {getParticipantName(remoteUser.uid).split(' ')[0]}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Self-view PiP — bottom right */}
-            <div className={`absolute bottom-32 sm:bottom-24 right-4 sm:right-6 z-30 w-24 h-32 sm:w-48 sm:h-36 rounded-xl sm:rounded-2xl overflow-hidden bg-slate-900 border-2 transition-all duration-300 shadow-2xl ${isSpeaking(user?.id || 0) ? 'border-blue-500 ring-2 ring-blue-500/50 shadow-[0_0_30px_rgba(37,99,235,0.4)]' : 'border-white/15'}`}>
-              <LocalUser
-                audioTrack={localMicrophoneTrack}
-                videoTrack={localCameraTrack}
-                cameraOn={isVideoOn}
-                micOn={isMicOn}
-                playAudio={false}
-                playVideo={true}
-                className={`w-full h-full object-cover ${!isVideoOn ? 'hidden' : ''}`}
-              />
-              {!isVideoOn && (
-                <div className="absolute inset-0 flex items-center justify-center bg-slate-900">
-                  <div className="w-14 h-14 rounded-full bg-slate-800 border-2 border-slate-700 flex items-center justify-center overflow-hidden font-bold">
-                    {user?.avatar_url ? (
-                      <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-xl text-slate-500">{user?.name?.charAt(0) || 'Y'}</span>
-                    )}
-                  </div>
-                </div>
-              )}
-              <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1 z-20">
-                <div className={`p-1 rounded-full ${isMicOn ? 'bg-black/50 text-white' : 'bg-red-500/80 text-white'}`}>
-                  {isMicOn ? <Mic className="w-2.5 h-2.5" /> : <MicOff className="w-2.5 h-2.5" />}
-                </div>
-                <span className="px-1.5 py-0.5 rounded bg-black/50 text-white text-[9px] font-medium">You</span>
-              </div>
-            </div>
-
-          </div>
+          <PresentationLayout
+            screenShareTrack={isScreenTrackReady ? screenTrack : null}
+            isLocalSharing={isScreenTrackReady}
+            participants={presentationParticipants}
+            localUser={presentationParticipants.find(p => p.isLocal)}
+            activeSpeakerUid={activeSpeakerUid}
+            presenterUid={isScreenTrackReady ? user?.id : remotePresenterId}
+            pinnedUid={pinnedUid}
+            onPin={setPinnedUid}
+            onStripVisibilityChange={(visibleUids) => {
+               // Optional: perform additional logic on visibility change
+               // e.g., analytics or pre-fetching
+            }}
+            meetingName={(participantsInfo.find(p => p.role === 'host')?.name || "Team") + " Meeting"}
+            remoteUsers={remoteUsers}
+          />
         ) : (
           /* ═══════════ ZOOM-STYLE PARTICIPANT GRID ═══════════ */
-          <div className="flex-1 pt-16 sm:pt-20 pb-28 sm:pb-20 overflow-hidden">
+          <div className="flex-1 pt-12 sm:pt-20 pb-16 sm:pb-20 overflow-hidden">
             <ParticipantGrid
               user={user}
               participantsInfo={participantsInfo}
@@ -811,6 +812,9 @@ function MeetingContent({ meetingId, user, token, router }: any) {
           user={user}
           isFeatureEnabled={isFeatureEnabled}
           isHostOrCoHost={getParticipantRole(user?.id) === 'Host' || getParticipantRole(user?.id) === 'Co-Host'}
+          localMicrophoneTrack={localMicrophoneTrack}
+          localCameraTrack={localCameraTrack}
+          remoteUsers={remoteUsers}
         />
 
       </main>

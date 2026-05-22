@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 import { Lock, Mail, Loader2, Eye, EyeOff, User, CheckCircle2, ArrowLeft, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
 import Lottie from 'lottie-react';
+import { io, Socket } from 'socket.io-client';
 import loginAnimation from '../../../../public/Login.json';
 
 function SignInContent() {
@@ -30,6 +31,20 @@ function SignInContent() {
   const [forgotSent, setForgotSent] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
 
+  const [isWaitingRoom, setIsWaitingRoom] = useState(false);
+  const socketRef = useRef<Socket | null>(null);
+
+  // Load remembered email on component mount
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const savedEmail = localStorage.getItem('remembered_email');
+      if (savedEmail) {
+        setEmail(savedEmail);
+        setRememberMe(true);
+      }
+    }
+  }, []);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -48,6 +63,13 @@ function SignInContent() {
           toast.error('Access Restricted. Superadmins must use the dedicated SuperAdmin Portal.');
           router.push('/superadmin/login');
           return;
+        }
+
+        // Save or remove the email persistence based on the Remember Me preference
+        if (rememberMe) {
+          localStorage.setItem('remembered_email', email);
+        } else {
+          localStorage.removeItem('remembered_email');
         }
 
         setAuth(data.data.token, data.data.user);
@@ -86,6 +108,52 @@ function SignInContent() {
       const data = await response.json();
 
       if (data.success) {
+        if (data.data.waitingRoom) {
+          setIsWaitingRoom(true);
+          // Calculate socket URL correctly based on API URL
+          const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+          const socketUrl = apiUrl.replace('/api/v1', '');
+          const socket = io(socketUrl);
+          socketRef.current = socket;
+
+          socket.on('connect', () => {
+            socket.emit('guest-join-waiting-room', {
+              meeting_id: data.data.meeting_id,
+              temp_user_id: data.data.temp_user_id,
+              name: data.data.name,
+              token: data.data.token
+            });
+          });
+
+          socket.on('guest-admitted', (admitData: any) => {
+            socket.disconnect();
+            const guestUser = {
+              id: String(admitData.participant.user_id),
+              name: admitData.participant.name,
+              email: '',
+              role: 'guest',
+              tenantId: String(admitData.participant.tenant_id)
+            };
+            setAuth(admitData.token, guestUser);
+            setSuccessUser(guestUser);
+            setIsWaitingRoom(false);
+            setIsSuccess(true);
+
+            setTimeout(() => {
+              router.replace(`/meeting/${admitData.meeting.id}`);
+            }, 1500);
+          });
+
+          socket.on('guest-denied', (denyData: any) => {
+            socket.disconnect();
+            setIsWaitingRoom(false);
+            setIsLoading(false);
+            toast.error(denyData?.reason || 'The host denied your entry to the meeting.');
+          });
+          
+          return;
+        }
+
         const guestUser = {
           id: String(data.data.participant.user_id),
           name: data.data.participant.name,
@@ -102,10 +170,10 @@ function SignInContent() {
         }, 1500);
       } else {
         toast.error(data.message || 'Failed to join as guest');
+        setIsLoading(false);
       }
     } catch (err) {
       toast.error('Connection failed. Is the backend running?');
-    } finally {
       setIsLoading(false);
     }
   };
@@ -207,7 +275,39 @@ function SignInContent() {
           className="w-full max-w-[440px] transform translate-y-10"
         >
           <AnimatePresence mode="wait">
-            {!isSuccess ? (
+            {isWaitingRoom ? (
+              <motion.div
+                key="waiting-room"
+                initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                className="flex flex-col items-center justify-center space-y-8 text-center p-8 bg-white/80 backdrop-blur-3xl border border-slate-200 rounded-[2.5rem] shadow-xl"
+              >
+                <div className="relative w-24 h-24">
+                  <div className="absolute inset-0 rounded-full border-4 border-indigo-100 animate-[spin_3s_linear_infinite]" />
+                  <div className="absolute inset-0 rounded-full border-4 border-indigo-600 border-t-transparent animate-spin" />
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <User className="w-8 h-8 text-indigo-600" />
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <h2 className="text-3xl font-extrabold text-slate-800">Waiting Room</h2>
+                  <p className="text-slate-500 font-medium max-w-[250px] mx-auto">
+                    Please wait, the meeting host will let you in soon.
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    setIsWaitingRoom(false);
+                    setIsLoading(false);
+                    if (socketRef.current) socketRef.current.disconnect();
+                  }}
+                  className="text-sm font-bold text-slate-400 hover:text-slate-600 uppercase tracking-wider"
+                >
+                  Cancel
+                </button>
+              </motion.div>
+            ) : !isSuccess ? (
               <motion.div
                 key="login-form"
                 initial={{ opacity: 0, scale: 0.98 }}

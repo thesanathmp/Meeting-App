@@ -560,25 +560,55 @@ export async function joinAsGuest(token: string, name: string) {
   // Generate a large positive user ID for the guest to avoid collisions and stay within Agora uint32 limits
   const tempUserId = 2000000 + Math.floor(Math.random() * 1000000);
 
-  const participant = await meetingRepo.addParticipant({
-    meeting_id: meeting.id,
-    user_id: tempUserId,
-    name: `${name} (Guest)`,
-    email: null,
-    role: 'participant',
-    tenant_id: meeting.tenant_id,
-    is_guest: true
-  });
-
-  await guestInviteRepo.markInviteAsUsed(invite.id);
-
-  // Generate a real JWT for the guest so they can use the authenticated API
-  const guestJwt = jwt.sign(
+  // Generate a temporary JWT for the waiting room
+  const waitingToken = jwt.sign(
     { 
       id: tempUserId, 
       tenant_id: meeting.tenant_id, 
-      role: 'guest',
+      meeting_id: meeting.id,
+      role: 'guest_waiting',
       name: `${name} (Guest)`,
+      invite_id: invite.id
+    },
+    env.JWT_SECRET as string,
+    { expiresIn: '1h' }
+  );
+
+  return {
+    waitingRoom: true,
+    meeting_id: meeting.id,
+    temp_user_id: tempUserId,
+    token: waitingToken,
+    name: `${name} (Guest)`
+  };
+}
+
+export async function admitGuest(waitingTokenStr: string) {
+  const decoded = jwt.verify(waitingTokenStr, env.JWT_SECRET as string) as any;
+  if (decoded.role !== 'guest_waiting') throw new Error('Invalid waiting token');
+
+  const meeting = await meetingRepo.findMeetingById(decoded.meeting_id);
+  if (!meeting) throw new Error('Meeting not found');
+
+  const participant = await meetingRepo.addParticipant({
+    meeting_id: decoded.meeting_id,
+    user_id: decoded.id,
+    name: decoded.name,
+    email: null,
+    role: 'participant',
+    tenant_id: decoded.tenant_id,
+    is_guest: true
+  });
+
+  await guestInviteRepo.markInviteAsUsed(decoded.invite_id);
+
+  // Generate the real authenticated JWT for the guest
+  const guestJwt = jwt.sign(
+    { 
+      id: decoded.id, 
+      tenant_id: decoded.tenant_id, 
+      role: 'guest',
+      name: decoded.name,
       email: null 
     },
     env.JWT_SECRET as string,

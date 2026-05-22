@@ -3,6 +3,7 @@ import * as tenantRepo from '../repositories/tenant.repository.js';
 import * as auditRepo from '../repositories/audit.repository.js';
 import type { AuthenticatedRequest } from '../shared/types/auth.types.js';
 import { NotFoundError, ForbiddenError, BadRequestError } from '../shared/errors/app-error.js';
+import { env } from '../core/env.js';
 
 /**
  * Retrieves the current user's organization (Tenant) info.
@@ -162,7 +163,30 @@ export async function upgradePlan(req: AuthenticatedRequest, res: Response, next
     if (!tenantId) throw new ForbiddenError('Administrative access required.');
     if (!plan_id) throw new BadRequestError('Target plan must be specified.');
 
-    const updated = await tenantRepo.updateTenant(tenantId, { plan_id });
+    const tenant = await tenantRepo.getTenantById(tenantId);
+    if (!tenant) throw new NotFoundError('Organization not found.');
+
+    // 1. Prevent redundant plan changes
+    if (tenant.plan_id === plan_id) {
+      throw new BadRequestError('You are already subscribed to this plan.');
+    }
+
+    // 2. Enforce 30-day billing cycle lock on paid plan changes (bypass in development for easy testing)
+    const settings = typeof tenant.settings === 'string' ? JSON.parse(tenant.settings) : (tenant.settings || {});
+    if (settings.last_plan_change_at && env.NODE_ENV !== 'development') {
+      const lastChange = new Date(settings.last_plan_change_at);
+      const daysSinceChange = (Date.now() - lastChange.getTime()) / (1000 * 60 * 60 * 24);
+      if (daysSinceChange < 30) {
+        const remainingDays = Math.ceil(30 - daysSinceChange);
+        throw new BadRequestError(`Plan changes are locked to once per billing cycle. You recently changed your plan. You can adjust your plan again in ${remainingDays} days, or contact Support for assistance.`);
+      }
+    }
+
+    // Update settings to track this plan change
+    settings.last_plan_change_at = new Date().toISOString();
+    settings.current_plan_start_at = new Date().toISOString();
+
+    const updated = await tenantRepo.updateTenant(tenantId, { plan_id, settings });
 
     await auditRepo.logAction({
       actor_id: req.user?.id,

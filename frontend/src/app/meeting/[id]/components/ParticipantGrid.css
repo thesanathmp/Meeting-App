@@ -289,8 +289,41 @@
 
 /* ═══════════ RESPONSIVE ═══════════ */
 @media (max-width: 640px) {
+  .pgrid-root {
+    padding: 0;
+  }
+  .pgrid-gallery {
+    gap: 4px;
+    padding: 4px;
+  }
+  .pgrid-speaker-layout {
+    flex-direction: column;
+    padding: 4px;
+    gap: 4px;
+  }
+  .pgrid-spotlight {
+    flex: 1 !important;
+    width: 100% !important;
+    min-height: 0 !important;
+  }
   .pgrid-strip {
-    width: 120px;
+    width: 100%;
+    height: 90px;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-right: 0;
+    padding-bottom: 4px;
+    flex-shrink: 0;
+  }
+  .pgrid-strip::-webkit-scrollbar {
+    height: 2px;
+    width: auto;
+  }
+  .pgrid-strip .pgrid-tile-wrapper {
+    width: 130px !important;
+    height: 73px !important;
+    flex-shrink: 0;
   }
   .tile-name {
     font-size: 8px;
@@ -308,8 +341,25 @@
     padding: 3px 4px;
     gap: 3px;
   }
-  .pgrid-gallery {
-    gap: 4px;
-    padding: 6px;
+  .tile-avatar {
+    max-width: 56px;
+  }
+  .pgrid-view-toggle {
+    top: 6px;
+    right: 6px;
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+  .pgrid-pagination {
+    bottom: 4px;
+    padding: 3px 10px;
+    gap: 6px;
+  }
+  .pgrid-page-btn {
+    width: 20px;
+    height: 20px;
+  }
+  .pgrid-page-label {
+    font-size: 10px;
   }
 }

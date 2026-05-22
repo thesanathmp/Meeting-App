@@ -4,6 +4,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState, useCallback, Suspense } from 'react';
 import { authenticatedFetch } from '@/lib/api';
+import { loadRazorpayScript } from '@/lib/payment';
 import { toast } from 'sonner';
 import {
   Users,
@@ -146,11 +147,19 @@ function DashboardContent() {
 
   // Initialize real-time notification socket
   const { fetchNotifications, fetchUnreadCount, notifications } = useNotificationStore();
-  const { clearUnread, setUnread, clearAllUnreads } = usePresenceStore();
+  const { 
+    clearUnread, 
+    setUnread, 
+    clearAllUnreads, 
+    unreadDMs, 
+    unreadChannels, 
+    incrementChannelUnread, 
+    clearChannelUnread 
+  } = usePresenceStore();
 
   const socketRef = useNotificationSocket({
     onDirectMessage: (msg) => {
-      if (activeDM && (msg.sender_id === activeDM.id || msg.recipient_id === activeDM.id)) {
+      if (activeTab === 'chat' && activeDM && (msg.sender_id === activeDM.id || msg.recipient_id === activeDM.id)) {
         setChannelMessages((prev) => {
           if (prev.some((m) => m.id === msg.id)) return prev;
           return [...prev, msg];
@@ -159,11 +168,13 @@ function DashboardContent() {
       }
     },
     onChannelMessage: (msg) => {
-      if (activeChannel && msg.channel_id === activeChannel.id) {
+      if (activeTab === 'chat' && activeChannel && msg.channel_id === activeChannel.id) {
         setChannelMessages((prev) => {
           if (prev.some((m) => m.id === msg.id)) return prev;
           return [...prev, msg];
         });
+      } else {
+        incrementChannelUnread(msg.channel_id);
       }
     },
     onIncomingCall: (data) => {
@@ -364,15 +375,28 @@ function DashboardContent() {
     if (activeChannel) {
       setActiveDM(null); // Clear DM if channel is selected
       fetchChannelMessages(activeChannel.id);
+      clearChannelUnread(activeChannel.id);
     }
-  }, [activeChannel]);
+  }, [activeChannel, clearChannelUnread]);
 
   useEffect(() => {
     if (activeDM) {
       setActiveChannel(null); // Clear channel if DM is selected
       fetchDirectMessages(activeDM.id);
+      clearUnread(activeDM.id);
     }
-  }, [activeDM]);
+  }, [activeDM, clearUnread]);
+
+  useEffect(() => {
+    if (activeTab === 'chat') {
+      if (activeChannel) {
+        clearChannelUnread(activeChannel.id);
+      }
+      if (activeDM) {
+        clearUnread(activeDM.id);
+      }
+    }
+  }, [activeTab, activeChannel, activeDM, clearChannelUnread, clearUnread]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -487,11 +511,33 @@ function DashboardContent() {
   };
 
   const handleUpgrade = async (planId: number) => {
-    if (!confirm('Are you sure you want to change your subscription plan?')) return;
+    const currentPlan = plans.find(p => p.id === tenantInfo?.plan_id);
+    const targetPlan = plans.find(p => p.id === planId);
+    
+    const isDowngrade = currentPlan && targetPlan && Number(targetPlan.monthly_price || 0) < Number(currentPlan.monthly_price || 0);
+
+    let confirmMsg = 'Are you sure you want to change your subscription plan?';
+    if (isDowngrade) {
+      confirmMsg = `⚠️ DOWNGRADE SUBSCRIPTION NOTICE:\n\nYou are choosing to downgrade your plan to the "${targetPlan.display_name}" tier.\n\nIn accordance with standard subscription billing rules:\n- Your downgrade will take effect at the end of your current 30-day billing cycle.\n- Premium tier limits remain active for the remainder of your paid cycle.\n- No prorated refunds are issued for the current period.\n\nDo you want to confirm and schedule this plan change?`;
+    } else if (currentPlan && targetPlan) {
+      confirmMsg = `Confirm Subscription Upgrade:\n\nYou are upgrading from "${currentPlan.display_name}" to "${targetPlan.display_name}".\n\n- New capacity and parallel meeting room limits will be active immediately upon payment confirmation.\n- Subscription plan edits are locked to once per billing cycle (30 days).\n\nDo you want to proceed to checkout?`;
+    }
+
+    if (!confirm(confirmMsg)) return;
 
     setIsUpgrading(true);
+
     try {
-      const res = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/tenants/upgrade`, {
+      // 1. Load Razorpay Script
+      const isScriptLoaded = await loadRazorpayScript();
+      if (!isScriptLoaded) {
+        toast.error('Failed to load Razorpay payment gateway. Please check your internet connection.');
+        setIsUpgrading(false);
+        return;
+      }
+
+      // 2. Create order in the backend
+      const res = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/payments/create-order`, {
         method: 'POST',
         body: JSON.stringify({ plan_id: planId })
       });
@@ -499,15 +545,114 @@ function DashboardContent() {
       if (!res) return;
       const data = await res.json();
 
-      if (data.success) {
-        toast.success('Subscription upgraded successfully!');
-        fetchTenantInfo(); // Refresh to show new plan
-      } else {
-        toast.error(data.message || 'Upgrade failed');
+      if (!data.success) {
+        toast.error(data.message || 'Failed to create payment order');
+        setIsUpgrading(false);
+        return;
       }
+
+      // 3a. Handle direct upgrade if plan is free ($0)
+      if (data.directUpgrade) {
+        const verifyRes = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/payments/verify-payment`, {
+          method: 'POST',
+          body: JSON.stringify({ plan_id: planId })
+        });
+        const verifyData = await verifyRes?.json();
+        if (verifyData?.success) {
+          toast.success('Subscription updated successfully!');
+          fetchTenantInfo();
+        } else {
+          toast.error(verifyData?.message || 'Direct upgrade failed');
+        }
+        setIsUpgrading(false);
+        return;
+      }
+
+      // 3b. Handle Sandbox simulated payment
+      if (data.sandbox) {
+        toast.info('Sandbox Mode: Simulating payment transaction...');
+        setTimeout(async () => {
+          try {
+            const mockPaymentId = `pay_mock_${Math.random().toString(36).substring(2, 11)}`;
+            const verifyRes = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/payments/verify-payment`, {
+              method: 'POST',
+              body: JSON.stringify({
+                plan_id: planId,
+                razorpay_payment_id: mockPaymentId,
+                razorpay_order_id: data.order_id,
+                razorpay_signature: 'sandbox_mock_signature'
+              })
+            });
+            const verifyData = await verifyRes?.json();
+            if (verifyData?.success) {
+              toast.success('Sandbox upgrade completed successfully!');
+              fetchTenantInfo();
+            } else {
+              toast.error(verifyData?.message || 'Sandbox verification failed');
+            }
+          } catch (err) {
+            toast.error('Sandbox payment verification failed');
+          } finally {
+            setIsUpgrading(false);
+          }
+        }, 1500);
+        return;
+      }
+
+      // 3c. Open Real Razorpay Checkout Modal
+      const options = {
+        key: data.key_id,
+        amount: data.amount,
+        currency: data.currency || 'INR',
+        name: data.company_name || 'Meeting App',
+        description: `Upgrade to ${data.plan_name} Plan`,
+        order_id: data.order_id,
+        handler: async function (response: any) {
+          try {
+            setIsUpgrading(true);
+            const verifyRes = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/payments/verify-payment`, {
+              method: 'POST',
+              body: JSON.stringify({
+                plan_id: planId,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_signature: response.razorpay_signature
+              })
+            });
+            
+            const verifyData = await verifyRes?.json();
+            if (verifyData?.success) {
+              toast.success('Workspace upgraded successfully! Welcome to your new tier.');
+              fetchTenantInfo();
+            } else {
+              toast.error(verifyData?.message || 'Payment signature verification failed');
+            }
+          } catch (err) {
+            toast.error('Error verifying payment transaction');
+          } finally {
+            setIsUpgrading(false);
+          }
+        },
+        prefill: {
+          name: user?.name || '',
+          email: user?.email || '',
+        },
+        theme: {
+          color: '#4f46e5'
+        },
+        modal: {
+          ondismiss: function () {
+            setIsUpgrading(false);
+            toast.warning('Payment process cancelled.');
+          }
+        }
+      };
+
+      const rzp = new (window as any).Razorpay(options);
+      rzp.open();
+
     } catch (err) {
-      toast.error('Network error during upgrade');
-    } finally {
+      toast.error('An unexpected network error occurred.');
       setIsUpgrading(false);
     }
   };
@@ -925,25 +1070,32 @@ function DashboardContent() {
         </div>
 
         <nav className={`flex-1 p-4 ${isSidebarCollapsed ? 'space-y-4' : 'space-y-1.5'} overflow-y-auto custom-scrollbar`}>
-          {[
-            { icon: <LayoutDashboard className="w-4.5 h-4.5" />, label: 'Overview', tab: 'overview' as const, roles: ['tenant_admin', 'host', 'member'] },
-            { icon: <Users className="w-4.5 h-4.5" />, label: 'Team Members', tab: 'members' as const, roles: ['tenant_admin'] },
-            { icon: <MessageSquare className="w-4.5 h-4.5" />, label: 'Team Chat', tab: 'chat' as const, roles: ['tenant_admin', 'host', 'member'] },
-            { icon: <Video className="w-4.5 h-4.5" />, label: 'Meeting History', tab: 'history' as const, roles: ['tenant_admin', 'host', 'member'] },
-            { icon: <Film className="w-4.5 h-4.5" />, label: 'Recordings', tab: 'recordings' as const, roles: ['tenant_admin', 'host'] },
-            { icon: <ShieldAlert className="w-4.5 h-4.5" />, label: 'Audit Logs', tab: 'audit' as const, roles: ['tenant_admin'] },
-            { icon: <CreditCard className="w-4.5 h-4.5" />, label: 'Billing & Plan', tab: 'billing' as const, roles: ['tenant_admin'] },
-            { icon: <User className="w-4.5 h-4.5" />, label: 'My Profile', tab: 'profile' as const, roles: ['tenant_admin', 'host', 'member'] },
-          ].filter(item => item.roles.includes(user?.role)).map(item => (
-            <NavItem
-              key={item.tab}
-              icon={item.icon}
-              label={item.label}
-              active={activeTab === item.tab}
-              collapsed={isSidebarCollapsed}
-              onClick={() => { setActiveTab(item.tab); setIsMobileSidebarOpen(false); }}
-            />
-          ))}
+          {(() => {
+            const totalUnreadDMs = Object.values(unreadDMs).reduce((a, b) => a + b, 0);
+            const totalUnreadChannels = Object.values(unreadChannels).reduce((a, b) => a + b, 0);
+            const totalChatUnreads = totalUnreadDMs + totalUnreadChannels;
+
+            return [
+              { icon: <LayoutDashboard className="w-4.5 h-4.5" />, label: 'Overview', tab: 'overview' as const, roles: ['tenant_admin', 'host', 'member'] },
+              { icon: <Users className="w-4.5 h-4.5" />, label: 'Team Members', tab: 'members' as const, roles: ['tenant_admin'] },
+              { icon: <MessageSquare className="w-4.5 h-4.5" />, label: 'Team Chat', tab: 'chat' as const, roles: ['tenant_admin', 'host', 'member'], badgeCount: totalChatUnreads },
+              { icon: <Video className="w-4.5 h-4.5" />, label: 'Meeting History', tab: 'history' as const, roles: ['tenant_admin', 'host', 'member'] },
+              { icon: <Film className="w-4.5 h-4.5" />, label: 'Recordings', tab: 'recordings' as const, roles: ['tenant_admin', 'host'] },
+              { icon: <ShieldAlert className="w-4.5 h-4.5" />, label: 'Audit Logs', tab: 'audit' as const, roles: ['tenant_admin'] },
+              { icon: <CreditCard className="w-4.5 h-4.5" />, label: 'Billing & Plan', tab: 'billing' as const, roles: ['tenant_admin'] },
+              { icon: <User className="w-4.5 h-4.5" />, label: 'My Profile', tab: 'profile' as const, roles: ['tenant_admin', 'host', 'member'] },
+            ].filter(item => item.roles.includes(user?.role)).map(item => (
+              <NavItem
+                key={item.tab}
+                icon={item.icon}
+                label={item.label}
+                active={activeTab === item.tab}
+                collapsed={isSidebarCollapsed}
+                badgeCount={(item as any).badgeCount}
+                onClick={() => { setActiveTab(item.tab); setIsMobileSidebarOpen(false); }}
+              />
+            ));
+          })()}
         </nav>
 
         <div className={`p-4 border-t border-slate-100 ${isSidebarCollapsed ? 'flex justify-center' : ''}`}>

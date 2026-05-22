@@ -136,6 +136,50 @@ export function initSocket(server: any) {
     });
 
     /**
+     * Waiting Room: Guest joins the waiting room
+     */
+    socket.on('guest-join-waiting-room', (data: { meeting_id: string, temp_user_id: number, name: string, token: string }) => {
+      const { meeting_id, temp_user_id, name, token } = data;
+      // Join a private room just for this guest's waiting session
+      socket.join(`guest-waiting-${temp_user_id}`);
+      
+      // Notify the meeting host that a guest is waiting
+      io.to(meeting_id).emit('guest-waiting', { 
+        temp_user_id, 
+        name, 
+        token 
+      });
+    });
+
+    /**
+     * Waiting Room: Host admits a guest
+     */
+    socket.on('admit-guest', async (data: { meeting_id: string, host_id: number, temp_user_id: number, waitingToken: string }) => {
+      const { temp_user_id, waitingToken } = data;
+      try {
+        const result = await meetingService.admitGuest(waitingToken);
+        
+        // Emit to the specific guest that they are admitted, sending them the real JWT
+        io.to(`guest-waiting-${temp_user_id}`).emit('guest-admitted', {
+          token: result.token,
+          participant: result.participant,
+          meeting: result.meeting
+        });
+      } catch (err) {
+        console.error('Failed to admit guest:', err);
+      }
+    });
+
+    /**
+     * Waiting Room: Host denies a guest
+     */
+    socket.on('deny-guest', (data: { temp_user_id: number }) => {
+      io.to(`guest-waiting-${data.temp_user_id}`).emit('guest-denied', {
+        reason: 'Host denied entry.'
+      });
+    });
+
+    /**
      * Formal Leave: Triggered when a user explicitly leaves via the UI.
      */
     socket.on('leave-meeting', async (data: { meeting_id: string, user_id: number, name: string }) => {

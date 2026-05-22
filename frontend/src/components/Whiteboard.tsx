@@ -299,20 +299,46 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 md:p-12">
-      <div className="bg-slate-900 border border-white/10 rounded-[2.5rem] w-full h-full relative flex flex-col overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 md:p-12">
+      <div className="bg-slate-900 border border-white/10 rounded-2xl sm:rounded-[2.5rem] w-full h-full relative flex flex-col overflow-hidden shadow-2xl">
         
         {/* Toolbar */}
-        <div className="p-4 md:p-6 border-b border-white/5 flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
-            <div className="flex items-center gap-3">
-               <div className="w-10 h-10 rounded-2xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center">
-                  <Edit3 className="w-5 h-5 text-blue-400" />
+        <div className="p-2.5 sm:p-4 md:p-6 border-b border-white/5 flex flex-col gap-2 sm:gap-4">
+          {/* Top row: title + close/clear */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 sm:gap-3">
+               <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center">
+                  <Edit3 className="w-4 h-4 sm:w-5 sm:h-5 text-blue-400" />
                </div>
-               <h3 className="text-lg font-bold text-white hidden sm:block">Collaborative Whiteboard</h3>
+               <h3 className="text-sm sm:text-lg font-bold text-white">Whiteboard</h3>
             </div>
-            
-            <div className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-white/5 border border-white/5">
+
+            <div className="flex items-center gap-1.5 sm:gap-3">
+              <div className="hidden sm:flex flex-col items-end mr-2 sm:mr-4">
+                 <span className="text-[10px] text-slate-500 uppercase font-bold tracking-tighter">Annotator</span>
+                 <span className="text-xs sm:text-sm text-blue-400 font-medium">{currentController.name || 'None'}</span>
+              </div>
+              <button 
+                onClick={clearCanvas} 
+                disabled={!hasControl}
+                title="Clear"
+                className={`p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition-all border border-white/5 ${!hasControl ? 'opacity-30 cursor-not-allowed' : ''}`}
+              >
+                <RotateCcw className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+              <button 
+                onClick={onClose} 
+                className="px-3 sm:px-6 py-2 sm:py-3 rounded-xl sm:rounded-2xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-500 transition-all shadow-xl shadow-blue-600/20"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+
+          {/* Bottom row: drawing tools */}
+          <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
+            {/* Color palette */}
+            <div className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-white/5 border border-white/5">
               {['#3B82F6', '#EF4444', '#10B981', '#F59E0B', '#FFFFFF'].map(c => (
                 <button 
                   key={c}
@@ -320,30 +346,31 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
                     setColor(c);
                     setIsEraser(false);
                   }}
-                  className={`w-6 h-6 rounded-full border-2 transition-all hover:scale-125 ${!isEraser && color === c ? 'border-white scale-110 shadow-lg shadow-white/20' : 'border-transparent'}`}
+                  className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 transition-all hover:scale-125 ${!isEraser && color === c ? 'border-white scale-110 shadow-lg shadow-white/20' : 'border-transparent'}`}
                   style={{ backgroundColor: c }}
                 />
               ))}
             </div>
             
-            <div className="hidden lg:flex items-center gap-3">
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{isEraser ? 'Eraser' : 'Brush'} ({lineWidth}px)</span>
+            {/* Brush size */}
+            <div className="flex items-center gap-2 sm:gap-3">
+              <span className="text-[9px] sm:text-[10px] font-bold text-slate-500 uppercase tracking-widest whitespace-nowrap">{isEraser ? 'Eraser' : 'Brush'} ({lineWidth})</span>
               <input 
                 type="range" 
                 min="1" 
                 max="50" 
                 value={lineWidth} 
                 onChange={(e) => setLineWidth(parseInt(e.target.value))}
-                className="w-24 accent-blue-500 bg-slate-800 rounded-lg h-1.5 appearance-none cursor-pointer"
+                className="w-16 sm:w-24 accent-blue-500 bg-slate-800 rounded-lg h-1.5 appearance-none cursor-pointer"
               />
             </div>
-            <div className="h-8 w-[1px] bg-white/10 mx-2 hidden md:block" />
 
+            {/* Eraser */}
             <button 
               onClick={() => {
                 if (!isEraser) {
                   setPrevColor(color);
-                  setColor('#020617'); // slate-950 background
+                  setColor('#020617');
                   setIsEraser(true);
                 } else {
                   setColor(prevColor);
@@ -351,41 +378,19 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
                 }
               }}
               disabled={!hasControl}
-              className={`p-3 rounded-2xl transition-all border ${!hasControl ? 'opacity-50 cursor-not-allowed' : ''} ${isEraser ? 'bg-blue-600 border-blue-400 text-white shadow-lg shadow-blue-600/30' : 'bg-white/5 border-white/5 text-slate-400 hover:text-white'}`}
+              className={`p-2 sm:p-3 rounded-xl sm:rounded-2xl transition-all border ${!hasControl ? 'opacity-50 cursor-not-allowed' : ''} ${isEraser ? 'bg-blue-600 border-blue-400 text-white shadow-lg shadow-blue-600/30' : 'bg-white/5 border-white/5 text-slate-400 hover:text-white'}`}
             >
-              <Eraser className="w-5 h-5" />
+              <Eraser className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
 
             {!hasControl && (
               <button 
                 onClick={requestControl}
-                className="ml-4 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold transition-all shadow-lg shadow-amber-500/20"
+                className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold transition-all shadow-lg shadow-amber-500/20"
               >
                 Take Control
               </button>
             )}
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex flex-col items-end mr-4">
-               <span className="text-[10px] text-slate-500 uppercase font-bold tracking-tighter">Current Annotator</span>
-               <span className="text-sm text-blue-400 font-medium">{currentController.name || 'None'}</span>
-            </div>
-            <button 
-              onClick={clearCanvas} 
-              disabled={!hasControl}
-              title="Clear (Local)"
-              className={`p-3 rounded-2xl bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition-all border border-white/5 ${!hasControl ? 'opacity-30 cursor-not-allowed' : ''}`}
-            >
-              <RotateCcw className="w-5 h-5" />
-            </button>
-            <div className="w-[1px] h-8 bg-white/10 mx-1" />
-            <button 
-              onClick={onClose} 
-              className="px-6 py-3 rounded-2xl bg-blue-600 text-white font-bold hover:bg-blue-500 transition-all shadow-xl shadow-blue-600/20"
-            >
-              Done
-            </button>
           </div>
         </div>
 
@@ -403,8 +408,8 @@ const Whiteboard: React.FC<WhiteboardProps> = ({ socket, meetingId, userId, user
              className={`w-full h-full ${!hasControl ? 'pointer-events-none' : ''}`}
            />
            
-           <div className="absolute bottom-6 right-6 p-4 rounded-2xl bg-black/40 backdrop-blur-xl border border-white/10 pointer-events-none">
-              <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest flex items-center gap-2">
+           <div className="absolute bottom-3 left-3 sm:bottom-6 sm:right-6 sm:left-auto p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-black/40 backdrop-blur-xl border border-white/10 pointer-events-none">
+              <p className="text-[9px] sm:text-[10px] font-bold text-blue-400 uppercase tracking-widest flex items-center gap-1.5 sm:gap-2">
                  <span className={`w-2 h-2 rounded-full animate-pulse ${hasControl ? 'bg-green-500' : 'bg-blue-500'}`} />
                  {hasControl ? 'You have control' : `${currentController.name || 'Nobody'} is annotating`}
               </p>

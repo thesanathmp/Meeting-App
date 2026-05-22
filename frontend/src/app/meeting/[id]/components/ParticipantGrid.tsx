@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   LocalUser,
   RemoteUser,
+  LocalVideoTrack,
   type IAgoraRTCRemoteUser,
   type ILocalAudioTrack,
   type ILocalVideoTrack,
@@ -136,15 +137,14 @@ const SelfTile = React.memo(function SelfTile({
       <div
         className={`participant-tile ${isSpeaking ? 'is-speaking' : ''}`}
       >
-        <LocalUser
-          audioTrack={localMicrophoneTrack}
-          videoTrack={localCameraTrack}
-          cameraOn={isVideoOn}
-          micOn={isMicOn}
-          playAudio={false}
-          playVideo={true}
-          className={`tile-video ${!isVideoOn ? 'hidden' : ''}`}
-        />
+        {isVideoOn && localCameraTrack ? (
+          <LocalVideoTrack
+            track={localCameraTrack}
+            play={true}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            className={`tile-video ${!isVideoOn ? 'hidden' : ''}`}
+          />
+        ) : null}
 
         {!isVideoOn && (
           <div className="tile-avatar">
@@ -177,7 +177,14 @@ const SelfTile = React.memo(function SelfTile({
 
 /* ─────────────────────── Grid Layout Engine ─────────────────────── */
 
-function getGridLayout(count: number): { cols: number; rows: number } {
+function getGridLayout(count: number, isMobile: boolean): { cols: number; rows: number } {
+  if (isMobile) {
+    if (count <= 1) return { cols: 1, rows: 1 };
+    if (count <= 2) return { cols: 1, rows: 2 };
+    if (count <= 4) return { cols: 2, rows: 2 };
+    if (count <= 6) return { cols: 2, rows: 3 };
+    return { cols: 2, rows: Math.ceil(count / 2) };
+  }
   if (count <= 1) return { cols: 1, rows: 1 };
   if (count <= 2) return { cols: 2, rows: 1 };
   if (count <= 4) return { cols: 2, rows: 2 };
@@ -331,12 +338,46 @@ export default function ParticipantGrid({
   }, [viewMode, pinnedUid, activeSpeakerUid, allTiles]);
 
   // Calculate layout
-  const { cols, rows } = getGridLayout(visibleTiles.length);
+  const isMobile = containerSize.w > 0 && containerSize.w < 640;
+  const { cols, rows } = getGridLayout(visibleTiles.length, isMobile);
   const { w: tileW, h: tileH } = useMemo(
     () => containerSize.w > 0
       ? calcTileSize(containerSize.w, containerSize.h, cols, rows)
       : { w: 200, h: 112 },
     [containerSize, cols, rows]
+  );
+
+  /* ═══════════════════ VIEW DROPDOWN ═══════════════════ */
+  const renderViewToggle = () => (
+    <div className="absolute top-2 left-2 sm:top-4 sm:right-4 sm:left-auto z-20">
+      <div className="group relative">
+        <button className="flex items-center gap-1.5 sm:gap-2 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white backdrop-blur-md border border-white/10 transition-all text-xs sm:text-sm font-medium shadow-lg">
+          {viewMode === 'gallery' ? <LayoutGrid className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Presentation className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+          <span>View</span>
+        </button>
+        
+        <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-44 sm:w-48 py-1.5 rounded-xl bg-[#1A1A1A]/95 backdrop-blur-xl border border-white/10 shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 origin-top-left sm:origin-top-right transform scale-95 group-hover:scale-100">
+          <button 
+            onClick={() => setViewMode('gallery')}
+            className={`w-full text-left px-4 py-2 text-sm flex items-center gap-3 hover:bg-white/10 transition-colors ${viewMode === 'gallery' ? 'text-blue-400 font-semibold' : 'text-slate-300'}`}
+          >
+            <LayoutGrid className="w-4 h-4" /> Gallery View
+          </button>
+          <button 
+            onClick={() => {
+              if (pinnedUid || activeSpeakerUid) {
+                setViewMode('speaker');
+              }
+            }}
+            disabled={!pinnedUid && !activeSpeakerUid}
+            className={`w-full text-left px-4 py-2 text-sm flex items-center gap-3 transition-colors ${viewMode === 'speaker' ? 'text-blue-400 font-semibold' : 'text-slate-300'} ${(!pinnedUid && !activeSpeakerUid) ? 'opacity-50 cursor-not-allowed' : 'hover:bg-white/10'}`}
+            title={(!pinnedUid && !activeSpeakerUid) ? 'Someone must speak or be pinned to use Speaker View' : ''}
+          >
+            <Presentation className="w-4 h-4" /> Speaker View
+          </button>
+        </div>
+      </div>
+    </div>
   );
 
   /* ═══════════════════ SPEAKER VIEW ═══════════════════ */
@@ -347,10 +388,7 @@ export default function ParticipantGrid({
 
     return (
       <div className="pgrid-root" ref={containerRef}>
-        <button className="pgrid-view-toggle" onClick={() => { setViewMode('gallery'); setPinnedUid(null); }}>
-          <LayoutGrid className="w-4 h-4" />
-          <span>Gallery View</span>
-        </button>
+        {renderViewToggle()}
 
         <div className="pgrid-speaker-layout">
           <div className="pgrid-spotlight">
@@ -364,8 +402,8 @@ export default function ParticipantGrid({
                 isSpeaking={Number(activeSpeakerUid) === Number(user?.id)}
                 isPinned={true}
                 onPin={() => handlePin(pinnedParticipant.user_id)}
-                tileWidth={containerSize.w ? containerSize.w - 200 - 32 : 600}
-                tileHeight={containerSize.h ? containerSize.h - 24 : 400}
+                tileWidth={containerSize.w ? (containerSize.w < 640 ? containerSize.w - 12 : containerSize.w - 200 - 32) : 600}
+                tileHeight={containerSize.h ? (containerSize.w < 640 ? containerSize.h - 98 - 12 : containerSize.h - 24) : 400}
               />
             ) : (
               <VideoTile
@@ -374,8 +412,8 @@ export default function ParticipantGrid({
                 isSpeaking={Number(activeSpeakerUid) === Number(pinnedParticipant.user_id)}
                 isPinned={true}
                 onPin={() => handlePin(pinnedParticipant.user_id)}
-                tileWidth={containerSize.w ? containerSize.w - 200 - 32 : 600}
-                tileHeight={containerSize.h ? containerSize.h - 24 : 400}
+                tileWidth={containerSize.w ? (containerSize.w < 640 ? containerSize.w - 12 : containerSize.w - 200 - 32) : 600}
+                tileHeight={containerSize.h ? (containerSize.w < 640 ? containerSize.h - 98 - 12 : containerSize.h - 24) : 400}
               />
             )}
           </div>
@@ -422,12 +460,7 @@ export default function ParticipantGrid({
   /* ═══════════════════ GALLERY VIEW ═══════════════════ */
   return (
     <div className="pgrid-root" ref={containerRef}>
-      {(pinnedUid || activeSpeakerUid) && viewMode === 'gallery' && (
-        <button className="pgrid-view-toggle" onClick={() => setViewMode('speaker')}>
-          <Presentation className="w-4 h-4" />
-          <span>Speaker View</span>
-        </button>
-      )}
+      {renderViewToggle()}
 
       <div
         className="pgrid-gallery"

@@ -17,6 +17,7 @@ interface UseMeetingSocketProps {
   onBreakoutEnded?: () => void;
   onAudioStatusChanged?: (data: any) => void;
   onVideoStatusChanged?: (data: any) => void;
+  onGuestWaiting?: (data: any) => void;
 }
 
 export function useMeetingSocket({
@@ -30,7 +31,8 @@ export function useMeetingSocket({
   onParticipantMoved,
   onBreakoutEnded,
   onAudioStatusChanged,
-  onVideoStatusChanged
+  onVideoStatusChanged,
+  onGuestWaiting
 }: UseMeetingSocketProps) {
   const router = useRouter();
   const socketRef = useRef<Socket | null>(null);
@@ -50,7 +52,8 @@ export function useMeetingSocket({
     onParticipantMoved,
     onBreakoutEnded,
     onAudioStatusChanged,
-    onVideoStatusChanged
+    onVideoStatusChanged,
+    onGuestWaiting
   });
 
   useEffect(() => {
@@ -62,7 +65,8 @@ export function useMeetingSocket({
       onParticipantMoved,
       onBreakoutEnded,
       onAudioStatusChanged,
-      onVideoStatusChanged
+      onVideoStatusChanged,
+      onGuestWaiting
     };
   });
 
@@ -142,6 +146,10 @@ export function useMeetingSocket({
       // Clear all breakout room IDs
       setParticipantsInfo(prev => prev.map(p => ({ ...p, breakout_room_id: null })));
       callbacksRef.current.onBreakoutEnded?.();
+    });
+
+    socket.on('guest-waiting', (data: any) => {
+      callbacksRef.current.onGuestWaiting?.(data);
     });
 
     socket.on('receive-chat-message', (msg: any) => {

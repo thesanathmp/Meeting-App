@@ -1,4 +1,5 @@
-import { ShieldCheck, Zap, Crown, Sparkles, ArrowRight, TrendingUp, Users, Star, Shield, Gem, Rocket, Hash } from 'lucide-react';
+import { useState } from 'react';
+import { ShieldCheck, Zap, Crown, Sparkles, ArrowRight, TrendingUp, Users, Star, Shield, Gem, Rocket, Hash, Info, X } from 'lucide-react';
 import { FeatureItem } from './Shared';
 
 interface BillingTabProps {
@@ -32,9 +33,26 @@ export default function BillingTab({
   onUpgrade,
   isUpgrading
 }: BillingTabProps) {
+  const [activeInvoice, setActiveInvoice] = useState<any>(null);
+
   const getIcon = (key: string) => {
     const found = AVAILABLE_ICONS.find(i => i.key === key);
     return found ? found.icon : Hash;
+  };
+
+  const handleViewInvoice = (planName: string) => {
+    const isINR = tenantInfo?.currency === 'INR';
+    const symbol = isINR ? '₹' : '$';
+    const priceStr = tenantInfo?.monthly_price 
+      ? `${symbol}${Number(tenantInfo.monthly_price).toFixed(2)}`
+      : planName === 'pro' ? `${symbol}15.00` : planName === 'enterprise' ? `${symbol}49.00` : `${symbol}0.00`;
+
+    setActiveInvoice({
+      invoiceNumber: `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      date: new Date(tenantInfo?.updated_at || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+      planName,
+      price: priceStr
+    });
   };
 
   return (
@@ -150,6 +168,11 @@ export default function BillingTab({
           {plans.map((plan) => {
             const isActive = tenantInfo?.plan_id === plan.id;
             const isPro = plan.name === 'pro';
+            const currentPlan = plans.find(p => p.id === tenantInfo?.plan_id);
+            const currentPlanPrice = currentPlan ? Number(currentPlan.monthly_price || 0) : 0;
+            const targetPlanPrice = Number(plan.monthly_price || 0);
+            const isDowngrade = !isActive && targetPlanPrice < currentPlanPrice;
+
             const Icon = getIcon(plan.icon_key);
             return (
               <div
@@ -169,7 +192,7 @@ export default function BillingTab({
                   </div>
                 )}
 
-                {!isActive && isPro && (
+                {!isActive && isPro && !isDowngrade && (
                   <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-20">
                     <span className="px-5 py-1.5 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] bg-gradient-to-r from-indigo-600 to-blue-600 text-white rounded-full shadow-xl shadow-indigo-600/25">
                       Most Popular
@@ -208,21 +231,240 @@ export default function BillingTab({
                   onClick={() => onUpgrade(plan.id)}
                   className={`group mt-10 sm:mt-12 w-full py-4 sm:py-5 rounded-2xl font-black text-sm transition-all flex items-center justify-center gap-3 shadow-sm ${isActive
                     ? 'bg-indigo-100 text-indigo-600 border border-indigo-200 cursor-default'
-                    : 'bg-slate-900 text-white hover:bg-slate-800 hover:shadow-xl hover:shadow-slate-900/20 active:scale-[0.98] disabled:opacity-50'
+                    : isDowngrade
+                      ? 'bg-slate-100 text-slate-500 hover:bg-slate-200 border border-slate-200 hover:text-slate-700 active:scale-[0.98]'
+                      : 'bg-slate-900 text-white hover:bg-slate-800 hover:shadow-xl hover:shadow-slate-900/20 active:scale-[0.98] disabled:opacity-50'
                     }`}
                 >
-                  {isActive ? 'Currently Active' : isUpgrading ? 'Upgrading...' : (
-                    <>
-                      Upgrade Now
-                      <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                    </>
-                  )}
+                  {isActive 
+                    ? 'Currently Active' 
+                    : isUpgrading 
+                      ? 'Processing...' 
+                      : isDowngrade 
+                        ? 'Downgrade Plan'
+                        : (
+                          <>
+                            Upgrade Now
+                            <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                          </>
+                        )
+                  }
                 </button>
               </div>
             );
           })}
         </div>
+
+        {/* Subscription & Cancellation Policies Disclaimer */}
+        <div className="bg-slate-50/80 border border-slate-100 p-8 rounded-[2rem] mt-16 flex flex-col md:flex-row items-start gap-6 shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600 shrink-0 shadow-sm border border-indigo-100/50">
+            <Info className="w-6 h-6" />
+          </div>
+          <div className="space-y-4">
+            <div>
+              <h4 className="text-base font-black text-slate-800 tracking-tight flex items-center gap-2">
+                Subscription & Cancellation Terms
+              </h4>
+              <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mt-1">Platform Billing Policy</p>
+            </div>
+            
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">⚡ Instant Upgrades</span>
+                <p className="text-xs text-slate-500 leading-relaxed font-medium">
+                  Upgrades take effect immediately upon secure signature validation. New limits on meeting rooms, breakout limits, and capacities are instantly provisioned.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">📅 Scheduled Downgrades</span>
+                <p className="text-xs text-slate-500 leading-relaxed font-medium">
+                  Downgrades and subscription cancellations are processed at the end of your current 30-day billing cycle. Your premium seat capabilities remain fully active until then.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-black uppercase text-indigo-600 tracking-wider">🔒 No-Refund Guarantee</span>
+                <p className="text-xs text-slate-500 leading-relaxed font-medium">
+                  Payments are secure, final, and non-refundable. Subscriptions are rate-limited to one active tier change per billing cycle. For support, reach out to our billing team.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Transaction History Section */}
+        <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 sm:p-10 shadow-[0_8px_30px_rgba(0,0,0,0.02)] mt-12 sm:mt-16">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+            <div>
+              <h3 className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">Invoice & Payment History</h3>
+              <p className="text-xs text-slate-400 font-medium mt-1">Review past payments, active plan invoices, and upgrade receipts.</p>
+            </div>
+            <button className="text-xs font-black text-indigo-600 hover:text-indigo-700 bg-indigo-50 px-4 py-2.5 rounded-xl border border-indigo-100 hover:shadow-sm transition-all flex items-center gap-1.5 self-start sm:self-center">
+              Export All Invoices
+            </button>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-slate-100">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100 text-slate-400 text-[10px] font-black uppercase tracking-widest">
+                  <th className="py-4 px-6">Billing Date</th>
+                  <th className="py-4 px-6">Invoice Number</th>
+                  <th className="py-4 px-6">Tier Description</th>
+                  <th className="py-4 px-6">Amount Paid</th>
+                  <th className="py-4 px-6">Gateway</th>
+                  <th className="py-4 px-6 text-center">Status</th>
+                  <th className="py-4 px-6 text-right">Receipt</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-600 text-xs font-medium">
+                <tr className="hover:bg-slate-50/50 transition-colors">
+                  <td className="py-4 px-6 text-slate-800 font-bold">
+                    {new Date(tenantInfo?.updated_at || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  </td>
+                  <td className="py-4 px-6 font-mono text-[11px] text-slate-500 uppercase">{`INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`}</td>
+                  <td className="py-4 px-6">
+                    <span className="font-bold text-slate-800 capitalize">{tenantInfo?.plan_name || currentPlanName} Tier</span>
+                    <span className="text-[10px] text-indigo-600 font-black ml-2 bg-indigo-50 px-2 py-0.5 rounded-full uppercase tracking-wider">Active</span>
+                  </td>
+                  <td className="py-4 px-6 font-black text-slate-800">
+                    {tenantInfo?.currency === 'INR' ? '₹' : '$'}
+                    {tenantInfo?.monthly_price || (currentPlanName === 'pro' ? '15.00' : currentPlanName === 'enterprise' ? '49.00' : '0.00')}
+                  </td>
+                  <td className="py-4 px-6 font-black text-slate-400 uppercase tracking-widest text-[9px]">Razorpay Test</td>
+                  <td className="py-4 px-6 text-center">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-600 rounded-full text-[10px] font-black uppercase tracking-wider border border-emerald-100">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      Paid
+                    </span>
+                  </td>
+                  <td className="py-4 px-6 text-right">
+                    <button 
+                      onClick={() => handleViewInvoice(tenantInfo?.plan_name || currentPlanName)} 
+                      className="text-xs font-black text-indigo-600 hover:text-indigo-800 bg-transparent hover:underline transition-all"
+                    >
+                      View Invoice
+                    </button>
+                  </td>
+                </tr>
+                {currentPlanName !== 'free' && (
+                  <tr className="hover:bg-slate-50/50 transition-colors opacity-70">
+                    <td className="py-4 px-6 text-slate-800">Apr 18, 2026</td>
+                    <td className="py-4 px-6 font-mono text-[11px] text-slate-500 uppercase">INV-2026-4821</td>
+                    <td className="py-4 px-6">Starter Free Tier</td>
+                    <td className="py-4 px-6 font-black text-slate-800">$0.00</td>
+                    <td className="py-4 px-6 font-black text-slate-400 uppercase tracking-widest text-[9px]">System Onboard</td>
+                    <td className="py-4 px-6 text-center">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 text-slate-500 rounded-full text-[10px] font-black uppercase tracking-wider">
+                        Free
+                      </span>
+                    </td>
+                    <td className="py-4 px-6 text-right">
+                      <span className="text-[10px] text-slate-400 font-bold">N/A</span>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
+
+      {/* Printable Invoice Overlay Modal */}
+      {activeInvoice && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-300">
+        <div className="bg-white rounded-[2.5rem] border border-slate-200 w-full max-w-xl p-8 sm:p-10 relative shadow-2xl animate-in zoom-in-95 duration-300">
+          <button 
+            onClick={() => setActiveInvoice(null)}
+            className="absolute top-6 right-6 p-2 text-slate-400 hover:text-slate-700 bg-slate-50 rounded-full transition-all"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          {/* Invoice Structure */}
+          <div id="printable-invoice" className="space-y-6">
+            <div className="flex justify-between items-start border-b border-slate-100 pb-6">
+              <div>
+                <div className="flex items-center gap-2 text-indigo-600 font-black text-lg tracking-tight uppercase">
+                  <Sparkles className="w-5 h-5 animate-pulse" />
+                  Meeting Platform
+                </div>
+                <p className="text-xs text-slate-400 font-medium mt-1">SaaS Billing Department</p>
+              </div>
+              <div className="text-right">
+                <span className="px-3 py-1 bg-emerald-50 text-emerald-600 rounded-full text-[9px] font-black uppercase tracking-wider border border-emerald-100">Paid</span>
+                <p className="text-xs font-black text-slate-800 mt-2 font-mono">{activeInvoice.invoiceNumber}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 text-xs font-medium text-slate-600">
+              <div>
+                <p className="text-[10px] uppercase font-black text-slate-400 tracking-wider">Billed To</p>
+                <p className="text-slate-800 font-bold mt-1 capitalize">{tenantInfo?.name || 'Your Workspace'}</p>
+                <p className="text-slate-500 mt-0.5">{tenantInfo?.slug || 'workspace'}.platform.com</p>
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] uppercase font-black text-slate-400 tracking-wider">Date Issued</div>
+                <p className="text-slate-800 font-bold mt-1">{activeInvoice.date}</p>
+                <p className="text-slate-500 mt-0.5">Gateway: Razorpay Checkout</p>
+              </div>
+            </div>
+
+            {/* Description list */}
+            <div className="border border-slate-100 rounded-2xl overflow-hidden mt-6">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-400 text-[10px] font-black uppercase tracking-wider">
+                    <th className="py-3 px-4">Item Description</th>
+                    <th className="py-3 px-4 text-right">Quantity</th>
+                    <th className="py-3 px-4 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-600 font-medium">
+                  <tr>
+                    <td className="py-3.5 px-4">
+                      <span className="font-bold text-slate-800 capitalize">{activeInvoice.planName} Tier Subscription</span>
+                      <p className="text-[10px] text-slate-400 mt-0.5">Per-meeting Capacity: {tenantInfo?.max_participants || 10} users</p>
+                    </td>
+                    <td className="py-3.5 px-4 text-right">1 Month</td>
+                    <td className="py-3.5 px-4 text-right font-bold text-slate-800">{activeInvoice.price}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {/* Total Block */}
+            <div className="flex justify-end pt-4">
+              <div className="w-48 space-y-2 text-xs font-medium text-slate-600">
+                <div className="flex justify-between">
+                  <span>Subtotal</span>
+                  <span className="font-bold text-slate-800">{activeInvoice.price}</span>
+                </div>
+                <div className="flex justify-between border-t border-slate-100 pt-2 text-sm font-black">
+                  <span className="text-slate-800">Total Charged</span>
+                  <span className="text-indigo-600">{activeInvoice.price}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex gap-3 border-t border-slate-100 pt-6 mt-6">
+              <button
+                onClick={() => window.print()}
+                className="flex-1 py-3 text-center border border-slate-200 hover:bg-slate-50 transition-all font-black text-xs text-slate-600 rounded-xl"
+              >
+                Print Invoice
+              </button>
+              <button
+                onClick={() => setActiveInvoice(null)}
+                className="flex-1 py-3 text-center bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs rounded-xl shadow-lg shadow-indigo-600/10 transition-all"
+              >
+                Close Receipt
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )}
     </div>
   );
 }

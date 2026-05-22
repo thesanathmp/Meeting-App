@@ -14,7 +14,23 @@ export function FeatureItem({ label, active = true }: { label: string, active?: 
   );
 }
 
-export function NavItem({ icon, label, active = false, onClick, collapsed = false }: { icon: React.ReactNode, label: string, active?: boolean, onClick?: () => void, collapsed?: boolean }) {
+export function NavItem({ 
+  icon, 
+  label, 
+  active = false, 
+  onClick, 
+  collapsed = false,
+  badgeCount = 0,
+  hasPulse = false
+}: { 
+  icon: React.ReactNode, 
+  label: string, 
+  active?: boolean, 
+  onClick?: () => void, 
+  collapsed?: boolean,
+  badgeCount?: number,
+  hasPulse?: boolean
+}) {
   return (
     <button
       onClick={onClick}
@@ -48,6 +64,30 @@ export function NavItem({ icon, label, active = false, onClick, collapsed = fals
         >
           {label}
         </motion.span>
+      )}
+
+      {/* Expanded Badge or Pulse */}
+      {!collapsed && (
+        <div className="relative z-10 ml-auto flex items-center justify-end">
+          {badgeCount > 0 ? (
+            <span className="bg-rose-500 text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center shadow-lg shadow-rose-500/25 border border-white/10 animate-pulse">
+              {badgeCount > 9 ? '9+' : badgeCount}
+            </span>
+          ) : hasPulse ? (
+            <span className="flex h-2 w-2 relative">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+            </span>
+          ) : null}
+        </div>
+      )}
+
+      {/* Collapsed Badge or Pulse Overlay */}
+      {collapsed && (badgeCount > 0 || hasPulse) && (
+        <span className="absolute top-2 right-2 flex h-2.5 w-2.5 z-20">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500 border border-white"></span>
+        </span>
       )}
     </button>
   );

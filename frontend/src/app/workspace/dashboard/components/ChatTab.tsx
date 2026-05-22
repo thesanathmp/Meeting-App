@@ -41,8 +41,9 @@ export default function ChatTab({
   const [sidebarMode, setSidebarMode] = useState<'channels' | 'dms'>(activeDM ? 'dms' : 'channels');
   const [showMobileSidebar, setShowMobileSidebar] = useState(!activeChannel && !activeDM);
   const [searchQuery, setSearchQuery] = useState('');
-  const { statuses, unreadDMs, clearUnread } = usePresenceStore();
+  const { statuses, unreadDMs, unreadChannels, clearUnread, clearChannelUnread } = usePresenceStore();
   const totalUnreadDMs = Object.values(unreadDMs).reduce((a, b) => a + b, 0);
+  const totalUnreadChannels = Object.values(unreadChannels).reduce((a, b) => a + b, 0);
 
   const filteredChannels = channels.filter(ch => ch.name.toLowerCase().includes(searchQuery.toLowerCase()));
   const filteredMembers = members.filter(m => m.id !== user?.id && m.name.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -74,6 +75,31 @@ export default function ChatTab({
     }
   };
 
+  const formatSeparatorDate = (dateString: string) => {
+    const messageDate = new Date(dateString);
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+
+    const isSameDay = (d1: Date, d2: Date) =>
+      d1.getDate() === d2.getDate() &&
+      d1.getMonth() === d2.getMonth() &&
+      d1.getFullYear() === d2.getFullYear();
+
+    if (isSameDay(messageDate, today)) {
+      return 'Today';
+    } else if (isSameDay(messageDate, yesterday)) {
+      return 'Yesterday';
+    } else {
+      return messageDate.toLocaleDateString([], {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      });
+    }
+  };
+
   return (
     <div className="h-[calc(100vh-140px)] sm:h-[calc(100vh-180px)] flex bg-white border border-slate-200 rounded-[2.5rem] overflow-hidden shadow-2xl shadow-slate-200/50">
 
@@ -85,7 +111,14 @@ export default function ChatTab({
             }`}
           title="Channels"
         >
-          <Hash className="w-6 h-6" />
+          <div className="relative">
+            <Hash className="w-6 h-6" />
+            {totalUnreadChannels > 0 && sidebarMode !== 'channels' && (
+              <div className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center border-2 border-slate-900 shadow-lg">
+                {totalUnreadChannels > 9 ? '9+' : totalUnreadChannels}
+              </div>
+            )}
+          </div>
           {sidebarMode === 'channels' && <div className="absolute left-0 w-1 h-6 bg-white rounded-r-full" />}
           <div className="absolute left-full ml-4 px-3 py-1.5 bg-slate-800 text-white text-[10px] font-black uppercase tracking-widest rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50 whitespace-nowrap">Channels</div>
         </button>
@@ -132,15 +165,21 @@ export default function ChatTab({
           <div className="flex sm:hidden bg-slate-100 p-1 rounded-xl">
             <button
               onClick={() => setSidebarMode('channels')}
-              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${sidebarMode === 'channels' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-400'}`}
+              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1.5 ${sidebarMode === 'channels' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-400'}`}
             >
               Streams
+              {totalUnreadChannels > 0 && sidebarMode !== 'channels' && (
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+              )}
             </button>
             <button
               onClick={() => setSidebarMode('dms')}
-              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${sidebarMode === 'dms' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}
+              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1.5 ${sidebarMode === 'dms' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}
             >
               DMs
+              {totalUnreadDMs > 0 && sidebarMode !== 'dms' && (
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+              )}
             </button>
           </div>
         </div>
@@ -172,21 +211,30 @@ export default function ChatTab({
             </div>
           ) : sidebarMode === 'channels' ? (
             <>
-              {filteredChannels.map((ch) => (
-                <button
-                  key={ch.id}
-                  onClick={() => { setActiveChannel(ch); setActiveDM(null); setShowMobileSidebar(false); }}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition-all duration-300 group ${activeChannel?.id === ch.id
-                    ? 'bg-white text-indigo-600 shadow-sm border border-slate-100 font-black'
-                    : 'text-slate-500 hover:bg-white hover:text-slate-800'
-                    }`}
-                >
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all ${activeChannel?.id === ch.id ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-400 group-hover:bg-white group-hover:text-indigo-500'}`}>
-                    <Hash className="w-4 h-4" />
-                  </div>
-                  <span className="truncate tracking-tight">{ch.name}</span>
-                </button>
-              ))}
+              {filteredChannels.map((ch) => {
+                const isActive = activeChannel?.id === ch.id;
+                const unreadCount = unreadChannels[ch.id] || 0;
+                return (
+                  <button
+                    key={ch.id}
+                    onClick={() => { setActiveChannel(ch); setActiveDM(null); setShowMobileSidebar(false); clearChannelUnread(ch.id); }}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition-all duration-300 group ${isActive
+                      ? 'bg-white text-indigo-600 shadow-sm border border-slate-100 font-black'
+                      : 'text-slate-500 hover:bg-white hover:text-slate-800'
+                      }`}
+                  >
+                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all ${isActive ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-400 group-hover:bg-white group-hover:text-indigo-500'}`}>
+                      <Hash className="w-4 h-4" />
+                    </div>
+                    <span className={`truncate tracking-tight flex-1 text-left ${unreadCount > 0 && !isActive ? 'font-black text-slate-900' : ''}`}>{ch.name}</span>
+                    {unreadCount > 0 && !isActive && (
+                      <div className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-black flex items-center justify-center shadow-lg shadow-indigo-600/20 animate-bounce">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
               {filteredChannels.length === 0 && (
                 <div className="p-8 text-center">
                   <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">No channels found</p>
@@ -262,13 +310,45 @@ export default function ChatTab({
                     <MessageSquare className="w-5 h-5" />
                   )}
                 </div>
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-black text-slate-800 text-base sm:text-lg tracking-tight leading-none truncate">
+                <div className="min-w-0 flex-1 flex flex-col justify-center">
+                  <h3 className="font-black text-slate-800 text-base sm:text-lg tracking-tight leading-tight truncate">
                     {activeChannel ? activeChannel.name : activeDM?.name}
                   </h3>
-                  <p className="text-[9px] sm:text-[10px] text-slate-400 font-black uppercase tracking-[0.15em] mt-1.5 truncate">
-                    {channelMessages.length} Messages in stream
-                  </p>
+                  {activeDM ? (() => {
+                    const status = statuses[activeDM.id] || activeDM.status || 'offline';
+                    const displayStatus = status.replace('_', ' ').toUpperCase();
+                    let dotColor = 'bg-slate-400';
+                    let textColor = 'text-slate-400';
+                    let pulseAnim = false;
+
+                    if (status === 'online') {
+                      dotColor = 'bg-emerald-500 shadow-emerald-500/20';
+                      textColor = 'text-emerald-500';
+                      pulseAnim = true;
+                    } else if (status === 'in_meeting') {
+                      dotColor = 'bg-rose-500 shadow-rose-500/20';
+                      textColor = 'text-rose-500';
+                      pulseAnim = true;
+                    }
+
+                    return (
+                      <div className="flex items-center gap-1.5 mt-1 animate-in fade-in duration-300">
+                        <span className="relative flex h-2.5 w-2.5">
+                          {pulseAnim && (
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-current opacity-75" style={{ color: status === 'online' ? '#10b981' : '#f43f5e' }} />
+                          )}
+                          <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${dotColor}`} />
+                        </span>
+                        <span className={`text-[10px] font-black tracking-widest leading-none ${textColor}`}>
+                          {displayStatus}
+                        </span>
+                      </div>
+                    );
+                  })() : activeChannel ? (
+                    <p className="text-[10px] text-slate-400 font-bold mt-1 truncate">
+                      {activeChannel.description || 'Channel Stream'}
+                    </p>
+                  ) : null}
                 </div>
               </div>
               {activeDM && (
@@ -290,21 +370,37 @@ export default function ChatTab({
                 const colors = ['text-blue-600', 'text-indigo-600', 'text-purple-600', 'text-pink-600', 'text-emerald-600', 'text-amber-600'];
                 const nameColor = isOwn ? 'text-indigo-600' : colors[senderName.charCodeAt(0) % colors.length];
 
+                const msgDate = new Date(msg.created_at).toDateString();
+                const prevMsgDate = i > 0 ? new Date(channelMessages[i - 1].created_at).toDateString() : null;
+                const showDateSeparator = msgDate !== prevMsgDate;
+
                 return (
-                  <div key={msg.id || i} className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'} group animate-in slide-in-from-bottom-2 duration-300`}>
-                    <div className={`flex items-center gap-3 mb-2 px-1 ${isOwn ? 'flex-row-reverse' : 'flex-row'}`}>
-                      <span className={`text-[10px] font-black uppercase tracking-[0.15em] ${nameColor}`}>
-                        {senderName}
-                      </span>
-                      <span className="text-[10px] text-slate-400 font-bold uppercase">{new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <React.Fragment key={msg.id || i}>
+                    {showDateSeparator && (
+                      <div className="flex items-center justify-center my-6 animate-in fade-in duration-300">
+                        <div className="flex-1 h-[1px] bg-slate-100" />
+                        <div className="px-4 py-1.5 bg-slate-50 border border-slate-200/60 rounded-full text-[10px] font-black uppercase tracking-widest text-slate-400 shadow-sm mx-4">
+                          {formatSeparatorDate(msg.created_at)}
+                        </div>
+                        <div className="flex-1 h-[1px] bg-slate-100" />
+                      </div>
+                    )}
+
+                    <div className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'} group animate-in slide-in-from-bottom-2 duration-300`}>
+                      <div className={`flex items-center gap-3 mb-2 px-1 ${isOwn ? 'flex-row-reverse' : 'flex-row'}`}>
+                        <span className={`text-[10px] font-black uppercase tracking-[0.15em] ${nameColor}`}>
+                          {senderName}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase">{new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      </div>
+                      <div className={`px-4 sm:px-6 py-3 sm:py-4 rounded-[1.5rem] sm:rounded-3xl text-sm max-w-[90%] sm:max-w-[70%] break-words leading-relaxed shadow-sm transition-all group-hover:shadow-md ${isOwn
+                        ? 'bg-indigo-600 text-white rounded-tr-md shadow-indigo-600/10 font-medium'
+                        : 'bg-white text-slate-800 rounded-tl-md border border-slate-100 font-medium'
+                        }`}>
+                        {msg.content}
+                      </div>
                     </div>
-                    <div className={`px-4 sm:px-6 py-3 sm:py-4 rounded-[1.5rem] sm:rounded-3xl text-sm max-w-[90%] sm:max-w-[70%] break-words leading-relaxed shadow-sm transition-all group-hover:shadow-md ${isOwn
-                      ? 'bg-indigo-600 text-white rounded-tr-md shadow-indigo-600/10 font-medium'
-                      : 'bg-white text-slate-800 rounded-tl-md border border-slate-100 font-medium'
-                      }`}>
-                      {msg.content}
-                    </div>
-                  </div>
+                  </React.Fragment>
                 );
               })}
               {isMessagesLoading && (
