@@ -12,7 +12,7 @@ const transporter = nodemailer.createTransport({
 
 export async function sendPasswordResetEmail(email: string, resetLink: string) {
   const mailOptions = {
-    from: '"Meeting App Support" <support@meetingapp.com>',
+    from: `"Meeting App" <${process.env.SMTP_USER || 'support@meetingapp.com'}>`,
     to: email,
     subject: 'Password Reset Request',
     html: `
@@ -40,7 +40,7 @@ export async function sendPasswordResetEmail(email: string, resetLink: string) {
 
 export async function sendGuestMeetingInvite(email: string, inviterName: string, meetingTitle: string, joinLink: string) {
   const mailOptions = {
-    from: '"Meeting App Invites" <invites@meetingapp.com>',
+    from: `"Meeting App Invites" <${process.env.SMTP_USER || 'invites@meetingapp.com'}>`,
     to: email,
     subject: `You have been invited to a meeting: ${meetingTitle}`,
     html: `
