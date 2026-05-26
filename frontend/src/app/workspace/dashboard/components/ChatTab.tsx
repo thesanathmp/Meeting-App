@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Plus, Hash, MessageSquare, Send, ChevronLeft, User, Clock, Search, Phone } from 'lucide-react';
 import { usePresenceStore } from '@/store/presenceStore';
+import { useNotificationStore } from '@/store/notificationStore';
 
 interface ChatTabProps {
   channels: any[];
@@ -41,7 +42,8 @@ export default function ChatTab({
   const [sidebarMode, setSidebarMode] = useState<'channels' | 'dms'>(activeDM ? 'dms' : 'channels');
   const [showMobileSidebar, setShowMobileSidebar] = useState(!activeChannel && !activeDM);
   const [searchQuery, setSearchQuery] = useState('');
-  const { statuses, unreadDMs, unreadChannels, clearUnread, clearChannelUnread } = usePresenceStore();
+  const { statuses, unreadDMs, unreadChannels, clearUnread, clearChannelUnread, setActiveChannelId, setActiveDMId } = usePresenceStore();
+  const { notifications, markAsRead, deleteNotification } = useNotificationStore();
   const totalUnreadDMs = Object.values(unreadDMs).reduce((a, b) => a + b, 0);
   const totalUnreadChannels = Object.values(unreadChannels).reduce((a, b) => a + b, 0);
 
@@ -65,6 +67,53 @@ export default function ChatTab({
       }
     }
   }, [channelMessages]);
+
+  useEffect(() => {
+    isFirstLoad.current = true;
+  }, [activeChannel?.id, activeDM?.id]);
+
+  useEffect(() => {
+    setActiveChannelId(activeChannel?.id || null);
+    if (activeChannel?.id) {
+       clearChannelUnread(activeChannel.id);
+       
+       // Mark channel notifications as read (delete to remove from history)
+       const unreadChannelNotifs = notifications.filter(n => !n.read_at && n.data?.event_type === 'channel_message' && n.data?.channel_id === activeChannel.id);
+       unreadChannelNotifs.forEach(n => deleteNotification(n.id));
+    }
+    return () => setActiveChannelId(null);
+  }, [activeChannel, setActiveChannelId, clearChannelUnread, notifications, deleteNotification]);
+
+  useEffect(() => {
+    setActiveDMId(activeDM?.id || null);
+    if (activeDM?.id) {
+       clearUnread(activeDM.id);
+       
+       // Mark DM notifications as read (delete to remove from history)
+       const unreadDMNotifs = notifications.filter(n => !n.read_at && n.data?.event_type === 'direct_message' && n.data?.sender_id === activeDM.id);
+       unreadDMNotifs.forEach(n => deleteNotification(n.id));
+    }
+    return () => setActiveDMId(null);
+  }, [activeDM, setActiveDMId, clearUnread, notifications, deleteNotification]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (activeChannel?.id) {
+           clearChannelUnread(activeChannel.id);
+           const unreadChannelNotifs = notifications.filter(n => !n.read_at && n.data?.event_type === 'channel_message' && n.data?.channel_id === activeChannel.id);
+           unreadChannelNotifs.forEach(n => deleteNotification(n.id));
+        }
+        if (activeDM?.id) {
+           clearUnread(activeDM.id);
+           const unreadDMNotifs = notifications.filter(n => !n.read_at && n.data?.event_type === 'direct_message' && n.data?.sender_id === activeDM.id);
+           unreadDMNotifs.forEach(n => deleteNotification(n.id));
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [activeChannel, activeDM, clearChannelUnread, clearUnread, notifications, deleteNotification]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -393,12 +442,19 @@ export default function ChatTab({
                         </span>
                         <span className="text-[10px] text-slate-400 font-bold uppercase">{new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                       </div>
-                      <div className={`px-4 sm:px-6 py-3 sm:py-4 rounded-[1.5rem] sm:rounded-3xl text-sm max-w-[90%] sm:max-w-[70%] break-words leading-relaxed shadow-sm transition-all group-hover:shadow-md ${isOwn
-                        ? 'bg-indigo-600 text-white rounded-tr-md shadow-indigo-600/10 font-medium'
-                        : 'bg-white text-slate-800 rounded-tl-md border border-slate-100 font-medium'
-                        }`}>
-                        {msg.content}
-                      </div>
+                      {msg.type === 'system' ? (
+                        <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-rose-50 text-rose-600 border border-rose-100/50 text-xs font-bold shadow-sm">
+                          <Phone className="w-4 h-4" />
+                          {msg.content}
+                        </div>
+                      ) : (
+                        <div className={`px-4 sm:px-6 py-3 sm:py-4 rounded-[1.5rem] sm:rounded-3xl text-sm max-w-[90%] sm:max-w-[70%] break-words leading-relaxed shadow-sm transition-all group-hover:shadow-md ${isOwn
+                          ? 'bg-indigo-600 text-white rounded-tr-md shadow-indigo-600/10 font-medium'
+                          : 'bg-white text-slate-800 rounded-tl-md border border-slate-100 font-medium'
+                          }`}>
+                          {msg.content}
+                        </div>
+                      )}
                     </div>
                   </React.Fragment>
                 );

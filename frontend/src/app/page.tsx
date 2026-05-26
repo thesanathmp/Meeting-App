@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import Image from "next/image";
 import ScheduleMeetingModal from "@/components/meeting/ScheduleMeetingModal";
 import { motion, AnimatePresence } from "framer-motion";
+import ParticlesBackground from "@/components/ParticlesBackground";
 
 export default function Home() {
   const router = useRouter();
@@ -38,7 +39,7 @@ export default function Home() {
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
     if (meetingCode.trim()) {
-      router.push(`/meeting/${meetingCode.trim()}`);
+      router.push(`/meeting?id=${meetingCode.trim()}`);
     }
   };
 
@@ -58,6 +59,7 @@ export default function Home() {
 
   return (
     <div className="flex flex-col min-h-screen bg-[#050505] text-white selection:bg-blue-500/30 overflow-x-hidden relative">
+      <ParticlesBackground />
       {/* Background Mesh Gradients */}
       <div className="fixed inset-0 z-0 pointer-events-none">
         <motion.div

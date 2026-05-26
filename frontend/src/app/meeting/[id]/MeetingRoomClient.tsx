@@ -4,8 +4,8 @@ import { authenticatedFetch } from '@/lib/api';
 
 
 import { useAuthStore } from '@/store/authStore';
-import { useRouter, useParams } from 'next/navigation';
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useRouter, useParams, useSearchParams } from 'next/navigation';
+import { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { toast } from 'sonner';
 import { 
@@ -45,6 +45,7 @@ import Whiteboard from '@/components/Whiteboard';
 import { useMeetingSocket } from '@/hooks/useMeetingSocket';
 import { useAgoraRTC } from '@/hooks/useAgoraRTC';
 import RemoteScreenView from '@/components/meeting/RemoteScreenView';
+import { getFrontendOrigin } from '@/lib/url';
 
 // Extracted Components
 import MeetingHeader from './components/MeetingHeader';
@@ -65,12 +66,22 @@ export default function MeetingRoomWrapper() {
 
   if (!isHydrated) return null;
 
-  return <MeetingRoom />;
+  return (
+    <Suspense fallback={
+      <div className="flex h-screen bg-[#050505] items-center justify-center flex-col gap-4">
+        <Loader2 className="w-10 h-10 text-blue-500 animate-spin" />
+        <p className="text-slate-400 text-sm font-mono tracking-widest uppercase">Initializing Room...</p>
+      </div>
+    }>
+      <MeetingRoom />
+    </Suspense>
+  );
 }
 
 function MeetingRoom() {
+  const searchParams = useSearchParams();
   const params = useParams();
-  const meetingId = params.id as string;
+  const meetingId = (searchParams.get('id') || params?.id) as string;
   const router = useRouter();
   const { user, token } = useAuthStore();
   
@@ -462,7 +473,7 @@ function MeetingContent({ meetingId, user, token, router }: any) {
       if (!res) return;
       const data = await res.json();
       if (data.success && data.data.token) {
-        const link = `${window.location.origin}/sign-in?guest_token=${data.data.token}`;
+        const link = `${getFrontendOrigin()}/sign-in?guest_token=${data.data.token}`;
         setGuestLink(link);
         setIsInviteModalOpen(true);
         toast.success('Guest link generated!');
@@ -853,7 +864,7 @@ function MeetingContent({ meetingId, user, token, router }: any) {
       <InviteModal
         isOpen={isInviteModalOpen}
         onClose={() => setIsInviteModalOpen(false)}
-        meetingLink={`${window.location.origin}/meeting/${meetingId}`}
+        meetingLink={`${getFrontendOrigin()}/meeting/${meetingId}`}
         guestLink={guestLink}
         onGenerateGuestLink={handleGenerateGuestLink}
         userEmail={user?.email || ''}

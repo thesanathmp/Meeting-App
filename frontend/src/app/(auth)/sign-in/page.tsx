@@ -140,7 +140,7 @@ function SignInContent() {
             setIsSuccess(true);
 
             setTimeout(() => {
-              router.replace(`/meeting/${admitData.meeting.id}`);
+              router.replace(`/meeting?id=${admitData.meeting.id}`);
             }, 1500);
           });
 
@@ -166,7 +166,7 @@ function SignInContent() {
         setIsSuccess(true);
 
         setTimeout(() => {
-          router.replace(`/meeting/${data.data.meeting.id}`);
+          router.replace(`/meeting?id=${data.data.meeting.id}`);
         }, 1500);
       } else {
         toast.error(data.message || 'Failed to join as guest');

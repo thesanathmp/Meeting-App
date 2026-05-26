@@ -154,6 +154,15 @@ export function useMeetingSocket({
 
     socket.on('receive-chat-message', (msg: any) => {
       setMessages(prev => [...prev, msg]);
+      const isMyMessage = Number(msg.user_id || msg.sender_id) === Number(user?.id);
+      if (!isMyMessage) {
+        try {
+          const audio = new Audio('/Message received.mp3');
+          audio.play().catch(e => console.log('Message sound blocked:', e));
+        } catch {
+          // Silently skip
+        }
+      }
     });
 
     socket.on('screen-share-started', (data: { user_id: number, name: string }) => {

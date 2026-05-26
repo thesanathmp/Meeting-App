@@ -192,7 +192,7 @@ export default function OverviewTab({
                   </div>
                   <div className="space-y-1.5 max-h-[250px] overflow-y-auto custom-scrollbar pr-2">
                     {meetings.slice(0, 6).map((m: any) => (
-                      <RecentMeetingRow key={m.id} meeting={m} onJoin={(id) => router.push(`/meeting/${id}`)} />
+                      <RecentMeetingRow key={m.id} meeting={m} onJoin={(id) => router.push(`/meeting?id=${id}`)} />
                     ))}
                   </div>
                 </div>

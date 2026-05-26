@@ -37,3 +37,30 @@ export async function sendPasswordResetEmail(email: string, resetLink: string) {
     return false;
   }
 }
+
+export async function sendGuestMeetingInvite(email: string, inviterName: string, meetingTitle: string, joinLink: string) {
+  const mailOptions = {
+    from: '"Meeting App Invites" <invites@meetingapp.com>',
+    to: email,
+    subject: `You have been invited to a meeting: ${meetingTitle}`,
+    html: `
+      <h2>You're invited!</h2>
+      <p><b>${inviterName}</b> has invited you to join the meeting: <b>${meetingTitle}</b>.</p>
+      <p>Click the secure link below to join the meeting as a guest. No account is required.</p>
+      <a href="${joinLink}" style="display:inline-block;padding:12px 24px;margin-top:10px;background-color:#4f46e5;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;">Join Meeting</a>
+      <p style="margin-top: 20px; font-size: 12px; color: #666;">If you didn't expect this invitation, you can safely ignore this email.</p>
+    `,
+  };
+
+  try {
+    const info = await transporter.sendMail(mailOptions);
+    console.log('Guest invite email sent: %s', info.messageId);
+    if (process.env.SMTP_HOST?.includes('ethereal')) {
+      console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info));
+    }
+    return true;
+  } catch (error) {
+    console.error('Error sending guest invite email:', error);
+    return false;
+  }
+}

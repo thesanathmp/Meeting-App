@@ -97,7 +97,13 @@ export default function NotificationCenter({ onDirectMessageClick }: Notificatio
         className="p-3 rounded-2xl text-slate-400 hover:text-slate-800 hover:bg-slate-50 transition-all relative group"
         id="notification-bell"
       >
-        <Bell className="w-5.5 h-5.5" />
+        <motion.div
+          animate={unreadCount > 0 ? { rotate: [0, -15, 15, -10, 10, -5, 5, 0] } : { rotate: 0 }}
+          transition={{ duration: 0.8, repeat: Infinity, repeatDelay: 3 }}
+          className="origin-top inline-block"
+        >
+          <Bell className="w-5.5 h-5.5" />
+        </motion.div>
         <AnimatePresence>
           {unreadCount > 0 && (
             <motion.span
@@ -179,7 +185,7 @@ export default function NotificationCenter({ onDirectMessageClick }: Notificatio
                         const eventType = n.data?.event_type;
                         
                         if (n.data?.meeting_id && joinableTypes.includes(eventType)) {
-                          router.push(`/meeting/${n.data.meeting_id}`);
+                          router.push(`/meeting?id=${n.data.meeting_id}`);
                           setOpen(false);
                         } else if (eventType === 'direct_message' && n.data?.sender_id) {
                           if (onDirectMessageClick) {

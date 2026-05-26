@@ -24,9 +24,13 @@ export default function InviteModal({
   userEmail,
   meetingId
 }: InviteModalProps) {
-  const [view, setView] = useState<'main' | 'search'>('main');
+  const [view, setView] = useState<'main' | 'search' | 'external'>('main');
   const [copiedMeeting, setCopiedMeeting] = useState(false);
   const [copiedGuest, setCopiedGuest] = useState(false);
+
+  // External Invite state
+  const [externalEmail, setExternalEmail] = useState('');
+  const [isInvitingExternal, setIsInvitingExternal] = useState(false);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -105,6 +109,33 @@ export default function InviteModal({
     }
   };
 
+  const handleExternalInvite = async () => {
+    if (!externalEmail.trim() || !externalEmail.includes('@')) {
+      toast.error('Please enter a valid email address');
+      return;
+    }
+    
+    setIsInvitingExternal(true);
+    try {
+      const res = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/meetings/${meetingId}/invite-guest-email`, {
+        method: 'POST',
+        body: JSON.stringify({ email: externalEmail.trim() })
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(`Invite sent to ${externalEmail}!`);
+        setExternalEmail('');
+        setView('main');
+      } else {
+        toast.error(data.message || 'Failed to send invite');
+      }
+    } catch (err) {
+      toast.error('Network error while inviting external guest');
+    } finally {
+      setIsInvitingExternal(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4">
       <div className="bg-white rounded-[16px] w-full max-w-[420px] shadow-2xl relative overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh] h-fit md:min-h-[480px]">
@@ -112,7 +143,7 @@ export default function InviteModal({
         {/* Header */}
         <div className="p-6 pb-2 flex justify-between items-start shrink-0">
           <div className="flex items-center gap-3">
-            {view === 'search' && (
+            {view !== 'main' && (
               <button
                 onClick={() => setView('main')}
                 className="p-1.5 rounded-full hover:bg-slate-100 transition-all -ml-1.5"
@@ -121,7 +152,7 @@ export default function InviteModal({
               </button>
             )}
             <h2 className="text-[20px] font-google text-[#202124] leading-tight">
-              {view === 'main' ? "Your meeting's ready" : "Invite people"}
+              {view === 'main' ? "Your meeting's ready" : view === 'search' ? "Invite people" : "Invite External Guest"}
             </h2>
           </div>
           <button
@@ -135,13 +166,22 @@ export default function InviteModal({
         {view === 'main' ? (
           <div className="p-6 pt-2 space-y-6 flex-1 overflow-y-auto">
             {/* Add Others Button */}
-            <button
-              onClick={() => setView('search')}
-              className="flex items-center gap-2 bg-[#1a73e8] hover:bg-[#1765cc] text-white px-5 py-2.5 rounded-full text-sm font-medium transition-all shadow-sm"
-            >
-              <UserPlus className="w-4 h-4" />
-              Add others
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setView('search')}
+                className="flex items-center gap-2 bg-[#1a73e8] hover:bg-[#1765cc] text-white px-5 py-2.5 rounded-full text-sm font-medium transition-all shadow-sm"
+              >
+                <UserPlus className="w-4 h-4" />
+                Add others
+              </button>
+              <button
+                onClick={() => setView('external')}
+                className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-2.5 rounded-full text-sm font-medium transition-all shadow-sm"
+              >
+                <Mail className="w-4 h-4" />
+                Invite via Email
+              </button>
+            </div>
 
             {/* Description */}
             <p className="text-[14px] text-[#3c4043] leading-relaxed">
@@ -196,6 +236,33 @@ export default function InviteModal({
               <p className="text-[12px] text-[#70757a]">
                 Joined as <span className="font-medium">{userEmail}</span>
               </p>
+            </div>
+          </div>
+        ) : view === 'external' ? (
+          <div className="p-6 pt-2 flex flex-col flex-1 h-full">
+            <p className="text-[14px] text-[#3c4043] leading-relaxed mb-4">
+              Send an automated email with a secure guest link to someone outside your organization.
+            </p>
+            <div className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1 block">External Email Address</label>
+                <input
+                  type="email"
+                  autoFocus
+                  placeholder="e.g. guest@gmail.com"
+                  value={externalEmail}
+                  onChange={(e) => setExternalEmail(e.target.value)}
+                  className="w-full px-4 py-3 bg-slate-100 border border-transparent focus:border-blue-500 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 transition-all outline-none"
+                />
+              </div>
+              <button
+                onClick={handleExternalInvite}
+                disabled={isInvitingExternal || !externalEmail.trim()}
+                className="w-full bg-[#1a73e8] hover:bg-[#1765cc] disabled:opacity-50 text-white px-5 py-3 rounded-xl text-sm font-bold transition-all shadow-sm flex items-center justify-center gap-2"
+              >
+                {isInvitingExternal ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
+                Send Invite Email
+              </button>
             </div>
           </div>
         ) : (

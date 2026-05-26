@@ -97,6 +97,7 @@ router.use(authenticate);
  *         description: Guest link created
  */
 router.post('/:id/guest-link', meetingController.createGuestLink);
+router.post('/:id/invite-guest-email', meetingController.inviteGuestViaEmail);
 
 /**
  * @openapi

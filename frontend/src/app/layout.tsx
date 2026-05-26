@@ -15,8 +15,6 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
-import { cookies } from "next/headers";
-
 import type { Viewport } from "next";
 
 export const viewport: Viewport = {
@@ -26,29 +24,21 @@ export const viewport: Viewport = {
   maximumScale: 1,
 };
 
-export async function generateMetadata(): Promise<Metadata> {
-  const cookieStore = await cookies();
-  const tenantName = cookieStore.get('tenant_name')?.value;
-  
-  const baseTitle = "Meeting App";
-  const title = tenantName ? `${baseTitle} - ${decodeURIComponent(tenantName)}` : baseTitle;
-  
-  return {
-    title,
-    description: "Meeting App",
-    appleWebApp: {
-      title: "Meeting App",
-      statusBarStyle: "black-translucent",
-      capable: true,
-    },
-    icons: {
-      icon: "/favicon.ico",
-      shortcut: "/favicon.ico",
-      apple: "/apple-icon.png",
-    },
-    manifest: "/manifest.json",
-  };
-}
+export const metadata: Metadata = {
+  title: "Meeting App",
+  description: "Meeting App",
+  appleWebApp: {
+    title: "Meeting App",
+    statusBarStyle: "black-translucent",
+    capable: true,
+  },
+  icons: {
+    icon: "/favicon.ico",
+    shortcut: "/favicon.ico",
+    apple: "/apple-icon.png",
+  },
+  manifest: "/manifest.json",
+};
 
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { TitleManager } from "@/components/TitleManager";

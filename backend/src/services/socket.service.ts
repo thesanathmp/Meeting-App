@@ -434,7 +434,7 @@ export function initSocket(server: any) {
       }).catch(err => console.error('Failed to log call decline:', err));
     });
 
-    socket.on('cancel-call', (data: { caller_id: number, recipient_id: number }) => {
+    socket.on('cancel-call', async (data: { caller_id: number, recipient_id: number, caller_name?: string }) => {
       io.to(`user-${data.recipient_id}`).emit('call-cancelled', {
         caller_id: data.caller_id
       });
@@ -447,6 +447,40 @@ export function initSocket(server: any) {
           recipient_id: data.recipient_id
         }
       }).catch(err => console.error('Failed to log call cancellation:', err));
+
+      // Generate a missed call notification
+      const user = socketToUser.get(socket.id);
+      if (user) {
+        try {
+          const notifSvc = await getNotifService();
+          await notifSvc.notify(data.recipient_id, user.tenant_id, {
+            type: 'in_app',
+            title: 'Missed Call',
+            body: `You have a missed audio call${data.caller_name ? ` from ${data.caller_name}` : ''}.`,
+            data: {
+              event_type: 'missed_call',
+              caller_id: data.caller_id
+            }
+          });
+
+          // Also insert a message into their direct messages
+          const { createDirectMessage } = await import('../repositories/messaging.repository.js');
+          const missedCallMsg = await createDirectMessage({
+            tenant_id: user.tenant_id,
+            sender_id: data.caller_id,
+            recipient_id: data.recipient_id,
+            content: 'Missed audio call',
+            type: 'system',
+            metadata: { event_type: 'missed_call' }
+          });
+          
+          // Emit to both users to update chat screen instantly
+          io.to(`user-${data.recipient_id}`).emit('new-direct-message', missedCallMsg);
+          io.to(`user-${data.caller_id}`).emit('new-direct-message', missedCallMsg);
+        } catch (err) {
+          console.error('Failed to create missed call notification:', err);
+        }
+      }
     });
 
     socket.on('end-call', (data: { caller_id: number, recipient_id: number, duration?: number }) => {

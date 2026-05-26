@@ -6,6 +6,7 @@ import { useEffect, useState, useCallback, Suspense } from 'react';
 import { authenticatedFetch } from '@/lib/api';
 import { loadRazorpayScript } from '@/lib/payment';
 import { toast } from 'sonner';
+import { getFrontendOrigin } from '@/lib/url';
 import {
   Users,
   Video,
@@ -272,7 +273,11 @@ function DashboardContent() {
       });
 
       // Update store
+      const { activeDMId } = usePresenceStore.getState();
       Object.entries(counts).forEach(([sid, count]) => {
+        if (activeDMId === parseInt(sid) && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+           return;
+        }
         setUnread(parseInt(sid), count);
       });
     }
@@ -328,9 +333,6 @@ function DashboardContent() {
       const data = await res.json();
       if (data.success) {
         setChannels(data.data);
-        if (data.data.length > 0 && !activeChannel) {
-          setActiveChannel(data.data[0]);
-        }
       }
     } catch (err) {
       console.error('Failed to fetch channels:', err);
@@ -920,7 +922,7 @@ function DashboardContent() {
         const meetingId = data.data.meeting.id;
 
         // 2. Send automated message with meeting link
-        const meetingLink = `${window.location.origin}/meeting/${meetingId}`;
+        const meetingLink = `${getFrontendOrigin()}/meeting/${meetingId}`;
         await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/messaging/direct`, {
           method: 'POST',
           body: JSON.stringify({
@@ -932,7 +934,7 @@ function DashboardContent() {
 
         toast.success('Call started!', { id: 'start-call' });
         // 3. Redirect to meeting room
-        router.push(`/meeting/${meetingId}`);
+        router.push(`/meeting?id=${meetingId}`);
       } else {
         toast.error('Failed to start call', { id: 'start-call' });
       }
@@ -1000,7 +1002,7 @@ function DashboardContent() {
       <OutgoingCallWidget
         outgoingCall={outgoingCall}
         onCancel={() => {
-          socketRef.current?.emit('cancel-call', { caller_id: user?.id, recipient_id: outgoingCall.recipient_id });
+          socketRef.current?.emit('cancel-call', { caller_id: user?.id, caller_name: user?.name, recipient_id: outgoingCall.recipient_id });
           setOutgoingCall(null);
         }}
       />
@@ -1696,13 +1698,13 @@ function DashboardContent() {
                         <div className="p-5 border border-indigo-100 bg-indigo-50/50 rounded-2xl space-y-4">
                           <div className="flex justify-between items-center">
                             <p className="text-[10px] text-indigo-600 font-black uppercase tracking-widest">Room Ready</p>
-                            <code className="text-[11px] bg-white px-2 py-1 rounded-lg border border-indigo-100 text-slate-600 font-mono">{typeof window !== 'undefined' ? window.location.origin : ''}/meeting/{createdMeetingId}</code>
+                            <code className="text-[11px] bg-white px-2 py-1 rounded-lg border border-indigo-100 text-slate-600 font-mono">{getFrontendOrigin()}/meeting?id={createdMeetingId}</code>
                           </div>
                           <div className="flex gap-2">
-                            <button type="button" onClick={() => router.push(`/meeting/${createdMeetingId}`)} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl py-3 text-sm font-black transition-all shadow-lg shadow-indigo-600/20">
+                            <button type="button" onClick={() => router.push(`/meeting?id=${createdMeetingId}`)} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl py-3 text-sm font-black transition-all shadow-lg shadow-indigo-600/20">
                               Join Room
                             </button>
-                            <button type="button" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/meeting/${createdMeetingId}`); toast.success('Link copied!'); }} className="px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-xl text-sm font-black transition-all">
+                            <button type="button" onClick={() => { navigator.clipboard.writeText(`${getFrontendOrigin()}/meeting?id=${createdMeetingId}`); toast.success('Link copied!'); }} className="px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-xl text-sm font-black transition-all">
                               Copy
                             </button>
                           </div>

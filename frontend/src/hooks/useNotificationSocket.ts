@@ -16,6 +16,15 @@ function playNotificationSound() {
   }
 }
 
+function playMessageReceivedSound() {
+  try {
+    const audio = new Audio('/Message received.mp3');
+    audio.play().catch(e => console.log('Audio play failed:', e));
+  } catch {
+    // Silently skip
+  }
+}
+
 /**
  * Hook that manages the socket connection for real-time notification delivery.
  * Connects to the server, joins the user's personal notification room,
@@ -37,7 +46,7 @@ export function useNotificationSocket(options?: {
 
   const socketRef = useRef<Socket | null>(null);
   const { user, token, isAuthenticated } = useAuthStore();
-  const { addNotification, fetchUnreadCount, fetchNotifications } = useNotificationStore();
+  const { addNotification, fetchUnreadCount, fetchNotifications, deleteNotification } = useNotificationStore();
   const { setStatus, incrementUnread } = usePresenceStore();
 
   useEffect(() => {
@@ -67,10 +76,33 @@ export function useNotificationSocket(options?: {
 
     socket.on('new-notification', async (notification: Notification) => {
       console.log('[Notification] Received:', notification);
+      
+      const { activeDMId, activeChannelId } = usePresenceStore.getState();
+      const isDM = notification.data?.event_type === 'direct_message';
+      const isChannel = notification.data?.event_type === 'channel_message';
+      
+      let isChatActive = false;
+      if (isDM && notification.data?.sender_id) {
+         if (activeDMId === Number(notification.data.sender_id) && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+            isChatActive = true;
+         }
+      } else if (isChannel && notification.data?.channel_id) {
+         if (activeChannelId === notification.data.channel_id && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+            isChatActive = true;
+         }
+      }
+
+      if (isChatActive) {
+         // Do not show notification toast, sound, or native push for active chats
+         // Also physically delete it so it doesn't clutter history upon refresh
+         deleteNotification(notification.id);
+         return;
+      }
+
       addNotification(notification);
       
       // If it's a DM, increment unread count for that sender
-      if (notification.data?.event_type === 'direct_message' && notification.data.sender_id) {
+      if (isDM && notification.data.sender_id) {
         console.log('[Presence] Incrementing unread for sender:', notification.data.sender_id);
         incrementUnread(notification.data.sender_id);
       }
@@ -108,10 +140,26 @@ export function useNotificationSocket(options?: {
 
     socket.on('new-direct-message', (msg: any) => {
       optionsRef.current?.onDirectMessage?.(msg);
+      
+      const { activeDMId } = usePresenceStore.getState();
+      const isSenderSelf = Number(msg.sender_id || msg.user_id) === Number(user?.id);
+      const isChatActive = activeDMId === Number(msg.sender_id || msg.user_id) && typeof document !== 'undefined' && document.visibilityState === 'visible';
+      
+      if (!isSenderSelf && !isChatActive) {
+        playMessageReceivedSound();
+      }
     });
 
     socket.on('new-channel-message', (msg: any) => {
       optionsRef.current?.onChannelMessage?.(msg);
+      
+      const { activeChannelId } = usePresenceStore.getState();
+      const isSenderSelf = Number(msg.sender_id || msg.user_id) === Number(user?.id);
+      const isChatActive = activeChannelId === msg.channel_id && typeof document !== 'undefined' && document.visibilityState === 'visible';
+
+      if (!isSenderSelf && !isChatActive) {
+        playMessageReceivedSound();
+      }
     });
 
     socket.on('incoming-call', (data: any) => {

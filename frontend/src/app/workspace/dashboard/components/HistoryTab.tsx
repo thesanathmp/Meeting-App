@@ -158,7 +158,7 @@ export default function HistoryTab({
                         <Trash2 className="w-4 h-4" />
                       </button>
                       <button 
-                        onClick={() => meeting.status !== 'ended' && router.push(`/meeting/${meeting.id}`)} 
+                        onClick={() => meeting.status !== 'ended' && router.push(`/meeting?id=${meeting.id}`)} 
                         disabled={meeting.status === 'ended'}
                         title={meeting.status === 'ended' ? "Meeting Ended" : "Enter Room"} 
                         className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all ${
@@ -252,7 +252,7 @@ export default function HistoryTab({
                       <Trash2 className="w-4 h-4" />
                     </button>
                     <button 
-                      onClick={() => meeting.status !== 'ended' && router.push(`/meeting/${meeting.id}`)} 
+                      onClick={() => meeting.status !== 'ended' && router.push(`/meeting?id=${meeting.id}`)} 
                       disabled={meeting.status === 'ended'}
                       title="Join"
                       className={`w-9 h-9 flex items-center justify-center rounded-xl transition-all shadow-sm ${

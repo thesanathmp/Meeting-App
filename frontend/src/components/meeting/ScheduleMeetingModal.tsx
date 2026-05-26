@@ -6,6 +6,7 @@ import { meetingService } from "@/services/meetingService";
 import { toast } from "sonner";
 import { PlusCircle, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { getFrontendOrigin } from "@/lib/url";
 
 interface ScheduleMeetingModalProps {
   isOpen: boolean;
@@ -162,13 +163,13 @@ export default function ScheduleMeetingModal({ isOpen, onClose }: ScheduleMeetin
                   className="p-3 mt-4 border border-green-500/30 bg-green-500/10 rounded-lg"
                 >
                   <p className="text-xs text-green-400 font-bold mb-1">Meeting Link generated:</p>
-                  <code className="text-xs text-slate-300 break-all select-all">{typeof window !== 'undefined' ? window.location.origin : ''}/meeting/{createdMeetingId}</code>
+                  <code className="text-xs text-slate-300 break-all select-all">{getFrontendOrigin()}/meeting/{createdMeetingId}</code>
                   <div className="flex gap-2 mt-3">
                     <motion.button
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       type="button"
-                      onClick={() => router.push(`/meeting/${createdMeetingId}`)}
+                      onClick={() => router.push(`/meeting?id=${createdMeetingId}`)}
                       className="flex-1 bg-green-600 hover:bg-green-500 text-white rounded-lg py-2 text-sm font-bold transition-all"
                     >
                       Join Room Now
@@ -178,8 +179,7 @@ export default function ScheduleMeetingModal({ isOpen, onClose }: ScheduleMeetin
                       whileTap={{ scale: 0.98 }}
                       type="button"
                       onClick={() => {
-                        const origin = typeof window !== 'undefined' ? window.location.origin : '';
-                        navigator.clipboard.writeText(`${origin}/meeting/${createdMeetingId}`);
+                        navigator.clipboard.writeText(`${getFrontendOrigin()}/meeting/${createdMeetingId}`);
                         toast.success('Link copied!');
                       }}
                       className="px-3 bg-white/5 border border-white/10 hover:bg-white/10 text-white rounded-lg text-sm font-bold transition-all"

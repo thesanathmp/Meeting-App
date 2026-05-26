@@ -256,6 +256,46 @@ export async function createGuestLink(req: AuthenticatedRequest, res: Response, 
   } catch (error) { next(error); }
 }
 
+export async function inviteGuestViaEmail(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  try {
+    const meeting_id = req.params.id as string;
+    const { email } = req.body;
+    const user = req.user!;
+
+    if (!email || typeof email !== 'string') {
+      return res.status(400).json({ success: false, message: 'Valid email address is required' });
+    }
+
+    // 1. Get meeting details to confirm it exists and get the title
+    const meeting = await meetingService.getMeetingDetails(meeting_id);
+    if (!meeting || meeting.tenant_id !== user.tenant_id) {
+      return res.status(403).json({ success: false, message: 'Unauthorized' });
+    }
+
+    // 2. Generate the secure guest link
+    const guestLinkData = await meetingService.createGuestLink(meeting_id, user, 24);
+
+    // 3. Construct the full join URL
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+    const joinLink = `${appUrl}/workspace/meetings/join?token=${guestLinkData.token}`;
+
+    // 4. Send the email
+    const { sendGuestMeetingInvite } = await import('../shared/utils/mailer.utils.js');
+    const sent = await sendGuestMeetingInvite(email, user.name, meeting.title, joinLink);
+
+    if (!sent) {
+      return res.status(500).json({ success: false, message: 'Failed to send invite email' });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Invitation sent to ${email}`,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function revokeGuestLink(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
     const result = await meetingService.revokeGuestLink(req.params['id'] as string, req.params['link_id'] as string, req.user!);

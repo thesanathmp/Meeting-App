@@ -344,6 +344,10 @@ export default function BottomControlBar({
                 toast.error('Screen sharing is disabled by the host');
                 return;
               }
+              if (typeof navigator !== 'undefined' && (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia)) {
+                toast.error('Screen sharing is not supported in the mobile app environment. Please use a desktop browser.');
+                return;
+              }
               setIsScreenSharing(!isScreenSharing);
             }}
             className={`p-2 sm:p-4 rounded-full transition-all flex items-center justify-center shrink-0 ${
