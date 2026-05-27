@@ -3,34 +3,34 @@ import { env } from '../../core/env.js';
 
 const isGmail = process.env.SMTP_HOST?.toLowerCase().includes('gmail');
 
-const transporter = nodemailer.createTransport(
-  isGmail
-    ? {
-        host: 'smtp.gmail.com',
-        port: 465,
-        secure: true,
-        family: 4, // Force IPv4 to fix Render's IPv6 routing issue
-        auth: {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS,
-        },
-        connectionTimeout: 10000,
-        tls: {
-          rejectUnauthorized: false
-        }
+const transporterOptions: any = isGmail
+  ? {
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      family: 4, // Force IPv4 to fix Render's IPv6 routing issue
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+      connectionTimeout: 10000,
+      tls: {
+        rejectUnauthorized: false
       }
-    : {
-        host: process.env.SMTP_HOST || 'smtp.ethereal.email',
-        port: parseInt(process.env.SMTP_PORT || '587', 10),
-        secure: parseInt(process.env.SMTP_PORT || '587', 10) === 465,
-        family: 4, // Force IPv4
-        auth: {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS,
-        },
-        connectionTimeout: 10000,
-      }
-);
+    }
+  : {
+      host: process.env.SMTP_HOST || 'smtp.ethereal.email',
+      port: parseInt(process.env.SMTP_PORT || '587', 10),
+      secure: parseInt(process.env.SMTP_PORT || '587', 10) === 465,
+      family: 4, // Force IPv4
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+      connectionTimeout: 10000,
+    };
+
+const transporter = nodemailer.createTransport(transporterOptions);
 
 export async function sendPasswordResetEmail(email: string, resetLink: string) {
   const mailOptions = {
