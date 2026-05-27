@@ -51,7 +51,7 @@ export async function sendPasswordResetEmail(email: string, resetLink: string) {
     console.log('Password reset email sent: %s', info.messageId);
     // If using ethereal email for dev, log the preview URL
     if (process.env.SMTP_HOST?.includes('ethereal')) {
-      console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info));
+      console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info as any));
     }
     return true;
   } catch (error) {
@@ -78,7 +78,7 @@ export async function sendGuestMeetingInvite(email: string, inviterName: string,
     const info = await transporter.sendMail(mailOptions);
     console.log('Guest invite email sent: %s', info.messageId);
     if (process.env.SMTP_HOST?.includes('ethereal')) {
-      console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info));
+      console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info as any));
     }
     return { success: true };
   } catch (error: any) {
