@@ -158,7 +158,10 @@ export function useAgoraRTC({
         }
         track = t;
         setLocalMicrophoneTrack(t);
-      }).catch(console.warn);
+      }).catch(err => {
+        console.warn('[Agora] Mic track creation failed:', err);
+        toast.error('Microphone Access Failed: Please enable microphone permissions in your browser website settings.');
+      });
     }
 
     return () => {
@@ -189,7 +192,10 @@ export function useAgoraRTC({
         }
         track = t;
         setLocalCameraTrack(t);
-      }).catch(console.warn);
+      }).catch(err => {
+        console.warn('[Agora] Camera track creation failed:', err);
+        toast.error('Camera Access Failed: Please enable camera permissions in your browser website settings.');
+      });
     }
 
     return () => {
