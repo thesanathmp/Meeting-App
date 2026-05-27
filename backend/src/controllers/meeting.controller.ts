@@ -276,7 +276,7 @@ export async function inviteGuestViaEmail(req: AuthenticatedRequest, res: Respon
     const guestLinkData = await meetingService.createGuestLink(meeting_id, user, 24);
 
     // 3. Construct the full join URL
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+    const appUrl = process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
     const joinLink = `${appUrl}/workspace/meetings/join?token=${guestLinkData.token}`;
 
     // 4. Send the email
