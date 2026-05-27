@@ -281,10 +281,10 @@ export async function inviteGuestViaEmail(req: AuthenticatedRequest, res: Respon
 
     // 4. Send the email
     const { sendGuestMeetingInvite } = await import('../shared/utils/mailer.utils.js');
-    const sent = await sendGuestMeetingInvite(email, user.name, meeting.title, joinLink);
+    const result = await sendGuestMeetingInvite(email, user.name, meeting.title, joinLink);
 
-    if (!sent) {
-      return res.status(500).json({ success: false, message: 'Failed to send invite email' });
+    if (!result.success) {
+      return res.status(500).json({ success: false, message: 'Failed to send invite email', error: result.error });
     }
 
     res.status(200).json({

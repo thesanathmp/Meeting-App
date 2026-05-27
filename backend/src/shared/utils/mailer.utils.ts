@@ -73,9 +73,9 @@ export async function sendGuestMeetingInvite(email: string, inviterName: string,
     if (process.env.SMTP_HOST?.includes('ethereal')) {
       console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info));
     }
-    return true;
-  } catch (error) {
+    return { success: true };
+  } catch (error: any) {
     console.error('Error sending guest invite email:', error);
-    return false;
+    return { success: false, error: error.message || error.toString() };
   }
 }

@@ -127,7 +127,7 @@ export default function InviteModal({
         setExternalEmail('');
         setView('main');
       } else {
-        toast.error(data.message || 'Failed to send invite');
+        toast.error(data.error || data.message || 'Failed to send invite');
       }
     } catch (err) {
       toast.error('Network error while inviting external guest');
