@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
-import { Lock, Mail, Loader2, Eye, EyeOff, User, CheckCircle2, ArrowLeft, Send } from 'lucide-react';
+import { Lock, Mail, Loader2, Eye, EyeOff, User, CheckCircle2, ArrowLeft, Send, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'framer-motion';
 import Lottie from 'lottie-react';
@@ -33,6 +33,15 @@ function SignInContent() {
 
   const [isWaitingRoom, setIsWaitingRoom] = useState(false);
   const socketRef = useRef<Socket | null>(null);
+  const [isInAppBrowser, setIsInAppBrowser] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && navigator) {
+      const ua = navigator.userAgent || navigator.vendor || (window as any).opera;
+      const isInApp = /FBAN|FBAV|Instagram|Twitter|Slack|Gmail|Line|MicroMessenger|WhatsApp|WorkChat/i.test(ua);
+      setIsInAppBrowser(isInApp);
+    }
+  }, []);
 
   // Load remembered email on component mount
   useEffect(() => {
@@ -335,6 +344,20 @@ function SignInContent() {
                 </div>
 
                 <div className="bg-white/80 backdrop-blur-3xl border border-slate-200 p-10 rounded-[2.5rem] shadow-[0_20px_50px_-20px_rgba(0,0,0,0.1)] relative overflow-hidden group">
+                  {isInAppBrowser && (
+                    <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex flex-col gap-2 relative z-20">
+                      <div className="flex items-center gap-2 text-amber-600 font-bold text-sm">
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+                        <span>In-App Browser Detected</span>
+                      </div>
+                      <p className="text-xs text-slate-500 leading-relaxed font-medium">
+                        You opened this link inside an email app's preview screen. These internal browsers often block camera & microphone access.
+                      </p>
+                      <p className="text-xs text-indigo-600 font-bold">
+                        👉 Tap the menu icon in the corner (<b>···</b> or safari compass) and select <b>"Open in Chrome/Safari"</b>.
+                      </p>
+                    </div>
+                  )}
                   <AnimatePresence mode="wait">
                     {isForgotMode ? (
                       <motion.div
