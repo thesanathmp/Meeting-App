@@ -31,6 +31,7 @@ export default function InviteModal({
   // External Invite state
   const [externalEmail, setExternalEmail] = useState('');
   const [isInvitingExternal, setIsInvitingExternal] = useState(false);
+  const [expiryMinutes, setExpiryMinutes] = useState(1440);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -46,10 +47,11 @@ export default function InviteModal({
         setIsLoadingMembers(true);
         try {
           const res = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/users?limit=100`);
+          if (!res) return;
           const data = await res.json();
-          if (data.success && data.data.members) {
+          if (data.success && Array.isArray(data.data?.members)) {
             // Filter out self
-            setMembers(data.data.members.filter((m: any) => m.email !== userEmail));
+            setMembers(data.data.members.filter((m: any) => m && m.email !== userEmail));
           }
         } catch (err) {
           console.error('Failed to fetch members:', err);
@@ -65,8 +67,8 @@ export default function InviteModal({
     if (!searchQuery.trim()) return members;
     const q = searchQuery.toLowerCase();
     return members.filter(m =>
-      m.name.toLowerCase().includes(q) ||
-      m.email.toLowerCase().includes(q)
+      (m?.name || '').toLowerCase().includes(q) ||
+      (m?.email || '').toLowerCase().includes(q)
     );
   }, [members, searchQuery]);
 
@@ -91,6 +93,7 @@ export default function InviteModal({
         method: 'POST',
         body: JSON.stringify({ user_ids: [userId] })
       });
+      if (!res) return;
       const data = await res.json();
       if (data.success) {
         setInvitedIds(prev => new Set(prev).add(userId));
@@ -119,8 +122,12 @@ export default function InviteModal({
     try {
       const res = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_URL}/meetings/${meetingId}/invite-guest-email`, {
         method: 'POST',
-        body: JSON.stringify({ email: externalEmail.trim() })
+        body: JSON.stringify({ 
+          email: externalEmail.trim(),
+          expires_in_minutes: Number(expiryMinutes)
+        })
       });
+      if (!res) return;
       const data = await res.json();
       if (data.success) {
         toast.success(`Invite sent to ${externalEmail}!`);
@@ -254,6 +261,26 @@ export default function InviteModal({
                   onChange={(e) => setExternalEmail(e.target.value)}
                   className="w-full px-4 py-3 bg-slate-100 border border-transparent focus:border-blue-500 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 transition-all outline-none"
                 />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1 block">Link Expiry</label>
+                <div className="relative">
+                  <select
+                    value={expiryMinutes}
+                    onChange={(e) => setExpiryMinutes(Number(e.target.value))}
+                    className="w-full px-4 py-3 bg-slate-100 border border-transparent focus:border-blue-500 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 transition-all outline-none cursor-pointer appearance-none pr-10"
+                  >
+                    <option value={2}>2 Minutes (Testing)</option>
+                    <option value={3}>3 Minutes (Testing)</option>
+                    <option value={5}>5 Minutes (Testing)</option>
+                    <option value={30}>30 Minutes</option>
+                    <option value={60}>1 Hour</option>
+                    <option value={1440}>24 Hours (1 Day)</option>
+                  </select>
+                  <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500 text-xs font-bold">
+                    ▼
+                  </div>
+                </div>
               </div>
               <button
                 onClick={handleExternalInvite}

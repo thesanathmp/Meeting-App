@@ -70,17 +70,24 @@ const VideoTile = React.memo(function VideoTile({
         className={`participant-tile ${isSpeaking ? 'is-speaking' : ''}`}
       >
         {remoteUser && hasVideo ? (
-          <RemoteUser user={remoteUser} className="tile-video" />
+          <RemoteUser user={remoteUser} className="tile-video" playAudio={true} playVideo={true} />
         ) : (
-          <div className="tile-avatar">
-            {participant.avatar_url ? (
-              <img src={participant.avatar_url} alt="" className="tile-avatar-img" />
-            ) : (
-              <span className="tile-avatar-initial">
-                {participant.name?.charAt(0)?.toUpperCase() || '?'}
-              </span>
+          <>
+            {remoteUser && (
+              <div className="absolute w-0 h-0 opacity-0 pointer-events-none overflow-hidden">
+                <RemoteUser user={remoteUser} playAudio={true} playVideo={false} />
+              </div>
             )}
-          </div>
+            <div className="tile-avatar">
+              {participant.avatar_url ? (
+                <img src={participant.avatar_url} alt="" className="tile-avatar-img" />
+              ) : (
+                <span className="tile-avatar-initial">
+                  {participant.name?.charAt(0)?.toUpperCase() || '?'}
+                </span>
+              )}
+            </div>
+          </>
         )}
 
         <div className="tile-bottom-bar">

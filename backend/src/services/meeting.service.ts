@@ -498,13 +498,12 @@ export async function stopRecording(recordingId: string, duration?: number, size
 
 // --- GUEST ACCESS SERVICES ---
 
-export async function createGuestLink(meetingId: string, user: any, expiresInHours: number = 24) {
+export async function createGuestLink(meetingId: string, user: any, expiresInMinutes: number = 1440) {
   const meeting = await meetingRepo.findMeetingById(meetingId);
   if (!meeting || meeting.tenant_id !== user.tenant_id) throw new Error('Meeting not found or unauthorized');
 
   const token = crypto.randomBytes(32).toString('hex');
-  const expiresAt = new Date();
-  expiresAt.setHours(expiresAt.getHours() + expiresInHours);
+  const expiresAt = new Date(Date.now() + expiresInMinutes * 60 * 1000);
 
   const invite = await guestInviteRepo.createGuestInvite({
     meeting_id: meetingId,

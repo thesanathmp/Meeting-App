@@ -251,7 +251,8 @@ export async function stopRecording(req: AuthenticatedRequest, res: Response, ne
 
 export async function createGuestLink(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
-    const result = await meetingService.createGuestLink(req.params['id'] as string, req.user!, req.body.expires_in_hours);
+    const hours = typeof req.body.expires_in_hours === 'number' ? req.body.expires_in_hours : 24;
+    const result = await meetingService.createGuestLink(req.params['id'] as string, req.user!, hours * 60);
     res.status(201).json({ success: true, data: result });
   } catch (error) { next(error); }
 }
@@ -259,7 +260,7 @@ export async function createGuestLink(req: AuthenticatedRequest, res: Response, 
 export async function inviteGuestViaEmail(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   try {
     const meeting_id = req.params.id as string;
-    const { email } = req.body;
+    const { email, expires_in_minutes, expires_in_hours } = req.body;
     const user = req.user!;
 
     if (!email || typeof email !== 'string') {
@@ -272,8 +273,14 @@ export async function inviteGuestViaEmail(req: AuthenticatedRequest, res: Respon
       return res.status(403).json({ success: false, message: 'Unauthorized' });
     }
 
-    // 2. Generate the secure guest link
-    const guestLinkData = await meetingService.createGuestLink(meeting_id, user, 24);
+    // 2. Generate the secure guest link with custom expiry
+    let expiryMinutes = 1440; // Default to 24 hours
+    if (typeof expires_in_minutes === 'number') {
+      expiryMinutes = expires_in_minutes;
+    } else if (typeof expires_in_hours === 'number') {
+      expiryMinutes = expires_in_hours * 60;
+    }
+    const guestLinkData = await meetingService.createGuestLink(meeting_id, user, expiryMinutes);
 
     // 3. Construct the full join URL
     const appUrl = process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
